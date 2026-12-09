@@ -77,17 +77,31 @@ model: inherit
 
 ## 提交信息规范
 
-提交信息统一按以下格式书写：
+提交信息采用 Conventional Commits 约定式格式，仅标题行必填：
 
 ```
-<中文一句话概括改动>
+<type>(<scope>): <中文简述>
 
-<改动点1，以分号结尾>
-<改动点2，以句号结尾>
+[可选正文：说明改动原因与内容，与标题之间空一行]
+
+[可选 footer：如 BREAKING CHANGE、关联需求或 issue]
 ```
 
-- 标题：中文一句话概括本次改动，不加 `feat` / `fix` 等前缀
-- 标题与正文之间空一行
-- 正文：按改动点分行，每行一句，除最后一行外以“；”结尾
+- `type` 必填：`feat` 新功能、`fix` 修复缺陷、`refactor` 重构、`perf` 性能优化、`style` 样式或格式调整、`docs` 文档、`test` 测试、`build` 构建或依赖、`ci` 持续集成、`chore` 杂项、`revert` 回滚
+- `scope` 可选：标注影响模块，如 `(exam)`、`(payment)`、`(certificate)`
+- 简述必填：中文，动词开头，不加句号，建议不超过 50 字
+- 正文可选：仅当标题不足以说明“为什么改、改了什么”时补充，每行一句
+- footer 可选：仅在需要记录破坏性变更（`BREAKING CHANGE: 说明`）或关联需求/issue（`Closes #123`）时使用
+- 破坏性变更：`type` 后加 `!`，并在 footer 写明 `BREAKING CHANGE: 说明`，如 `feat(api)!: 证书下载接口改为分页返回`
+- 示例：
+  ```text
+  feat(exam): 模拟练习弹窗增加查看上次考试成绩入口
+  fix(payment): 修复退款金额计算错误
+
+  refactor(team): 拆分报名表单的驳回状态判断逻辑
+
+  原判断混在模板表达式中，新增状态时容易漏改；
+  拆为独立方法，便于后续扩展驳回/撤回两类操作。
+  ```
 - 提交信息中禁止加入 Co-Authored-By、AI 生成声明、模型/生成器信息等身份标记
 - 推送前先用 `git pull --rebase` 同步远端，不产生 merge 提交
