@@ -55,9 +55,9 @@
   - 批量覆盖更新：`把 D:\projects\app-a 和 D:\projects\app-b 的规则协议分别同步覆盖一下，以本项目为准`
 - **执行流程与安全门控**（严格服从根 `AGENTS.md`，不降低授权与安全要求）：
   1. **只读核查与技术栈匹配**：核对源仓库工作区状态，综合依赖清单、构建配置与源码/测试结构推导目标项目的精确文件清单，并自动闭合框架增量显式声明的组合依赖（如 `vue3`/`react`/`node` 配套 `js.md`/`ts.md`，`nextjs`/`nuxt`/`uniapp` 配套底层框架增量）。
-  2. **定制段保护与恢复性核查**：检查目标现有 `AGENTS.md` 是否包含 `## 项目运行约定` 等自定义内容（有则先披露由用户决定保留或覆盖），并检查 `.gitignore` 与 Git 跟踪状态。
-  3. **分层确认**：先输出标准计划与跨工作区/规则变更【暂停点】；若待整体覆盖的既有文件被 `.gitignore` 忽略或未跟踪（版本控制无法恢复），在计划获批后、写入前另行复述五要素执行独立的第 2 层二次确认。
-  4. **无损同步与校验**：按原样拷贝写入（保留编码与换行符，不触碰目标 `.claude/`、`.env*` 与业务代码，不擅自 `commit`/`push`），完成后逐文件比对 SHA-256 哈希、字节数与目录树并汇报结果。
+  2. **定制段保护与恢复性核查**：检查目标现有 `AGENTS.md` 与 `.agent/**` 的定制内容、Git 跟踪状态、忽略规则及未提交本地修改；存在定制内容或本地改动时先披露并确认处理方式。
+  3. **分层确认**：先输出标准计划与跨工作区/规则变更【暂停点】；按根协议第 6 章核查待覆盖或删除文件的实际恢复能力及本地改动保护要求，触发第 2 层时，在计划获批后、执行前另行复述五要素并单独二次确认。
+  4. **无损同步与校验**：按获批方案原样拷贝或合入定制段（保留编码与换行符，不触碰目标 `.claude/`、`.env*` 与业务代码，不擅自 `commit`/`push`），完成后按 `SKILL.md` 第 6 节分类核验（纯模板新增/覆盖比对源文件哈希与字节数、合入定制段分别核对、保留文件比对同步前哈希、删除文件核验已不存在）与目录树并汇报结果。
 
 ### 通用轻量改动通道与三级标签
 
@@ -97,11 +97,11 @@
 
 `AGENTS.md` 是开放的 Markdown 指令约定，但不统一规定各工具的发现路径、嵌套范围、覆盖顺序和上下文预算。
 
-- **Codex**：先读全局指引（默认 `~/.codex`，可由 `CODEX_HOME` 指定；优先 `AGENTS.override.md`，否则 `AGENTS.md`），再从项目根向当前目录逐层读取（每个目录最多取一个文件，按 `AGENTS.override.md` → `AGENTS.md` → `project_doc_fallback_filenames` 顺序）；越深的文件越靠后、优先级越高；项目指令文件受 `project_doc_max_bytes` 预算约束（默认 32 KiB，超限可在 `~/.codex/config.toml` 调高，全局指令另行合并）。[文档](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+- **Codex**：先读全局指引（默认 `~/.codex`，可由 `CODEX_HOME` 指定；优先 `AGENTS.override.md`，否则 `AGENTS.md`），再从项目根向当前目录逐层读取（每个目录最多取一个文件，按 `AGENTS.override.md` → `AGENTS.md` → `project_doc_fallback_filenames` 顺序）；越深的文件越靠后、优先级越高；项目指令文件受 `project_doc_max_bytes` 预算约束（默认 32,768 B（32 KiB），超限可在 `~/.codex/config.toml` 调高，全局指令另行合并）。[文档](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
 - **Claude Code**：`v2.1.277+` 默认设置下，当前工作目录及其上级没有 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md` 时，读取该路径中的 `AGENTS.md` / `.claude/AGENTS.md`；旧版或已存在上述 Claude 指令文件时默认不直接读 `AGENTS.md`（须在 `CLAUDE.md` 首行引入根协议，或在设置中开启同时读取），可用 `/memory` 检查实际加载状态。[文档](https://code.claude.com/docs/en/memory)
 - **GitHub Copilot（CLI / VS Code / 云端）**：Copilot CLI 支持根目录、工作目录、中间目录及 `.github/instructions/**/*.instructions.md`；VS Code 当前 Copilot 会话按相关路径支持嵌套指令（`chat.useNestedAgentsMdFiles` 仅作用于已弃用的 Local harness）；云端代理与 PR 审查以对应客户端文档为准。[Copilot CLI 文档](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions)
 - **Cursor**：原生支持 `AGENTS.md` 与 `.cursor/rules/*.mdc`（含 `globs` / `description` / `alwaysApply` frontmatter），不同客户端发现范围以官方文档为准。[文档](https://cursor.com/docs/context/rules)
-- **Antigravity**：原生支持 `AGENTS.md`、`GEMINI.md` 与 `.agents/rules/*.md`（兼容旧路径 `.agent/rules/*.md`，**勿在本仓库 `.agent/` 下新建 `rules/` 目录**）；从宿主确定的工作区目录向上逐级发现规则直至仓库根目录，不主动向下扫描工作区子目录（以子项目作为工作区打开时可加载该子项目及其祖先目录规则，以客户端实际发现范围为准）；单文件展开 `@[label](path)` 原生内联后硬上限 24,000 字节（超限截断），另支持 `@filename` 指针；活动全局与 `always_on` 规则共享 20,000 token 累计预算（超限时较大的规则文件可能降级为路径指针）。[文档](https://antigravity.google/docs/rules/)
+- **Antigravity**：原生支持 `AGENTS.md`、`GEMINI.md` 与 `.agents/rules/*.md`（兼容旧路径 `.agent/rules/*.md`，**勿在本仓库 `.agent/` 下新建 `rules/` 目录**）；从宿主确定的工作区目录向上逐级发现规则直至仓库根目录，不主动向下扫描工作区子目录（以子项目作为工作区打开时可加载该子项目及其祖先目录规则，以客户端实际发现范围为准）；单文件展开 `@[label](path)` 原生内联后硬上限 24,000 B（超限截断），另支持 `@filename` 指针；活动全局与 `always_on` 规则共享 20,000 token 累计预算（超限时较大的规则文件可能降级为路径指针）。[文档](https://antigravity.google/docs/rules/)
 - **Gemini CLI**：默认读取 `GEMINI.md`，可在 `settings.json` 的 `context.fileName` 中配置为 `AGENTS.md` 或文件名数组（如 `["AGENTS.md", "GEMINI.md"]`），可用 `/memory show` 检查加载结果。[文档](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md)
 - **角色与技术栈目录**：`.agent/`（角色基线）与 `.agent/stacks/`（技术栈增量）均是本仓库自定义约定，不是通用自动发现路径；仅在已加载的项目协议显式指定时读取，宿主工具仍决定指令文件的实际加载顺序。
 - **多工具薄桥接（可选）**：接入项目可将 `.agent/stacks/` 作为单一事实源，按宿主机制做薄桥接（零重复维护，具体展开行为按目标客户端实测；桥接文件须经项目维护与审查，仅承担定位、引入与范围声明，不得扩大可信指令源或降低根协议安全与授权要求；下方示例仅演示框架定位，适用的语言增量 `js.md`/`ts.md` 与专项增量仍按根协议匹配，明确组合依赖应一并提供）：
@@ -113,10 +113,10 @@
 
 ### 接入项目推荐补充
 
-- **项目运行约定槽位**：建议在接入项目的根/子项目 `AGENTS.md` 末尾追加精简的 `## 项目运行约定`（根文件追加须严格控制在剩余字节预算内，实测总计 `<24,000 B`；余量不足时放到子项目嵌套 `AGENTS.md`；`.agents/rules/` 仅作定位/引入根或嵌套 `AGENTS.md` 的薄桥接，不承载规则正文），示例如下：
+- **项目运行约定槽位**：建议在接入项目的根/子项目 `AGENTS.md` 末尾追加精简的 `## 项目运行约定`（根文件追加须严格控制在剩余字节预算内，实测总计 `≤24,000 B`；余量不足时放到子项目嵌套 `AGENTS.md`；`.agents/rules/` 仅作定位/引入根或嵌套 `AGENTS.md` 的薄桥接，不承载规则正文），示例如下：
   ```md
   ## 项目运行约定
-  - 候选验证命令（执行前须按第7章核对脚本/钩子副作用，严格只读任务禁写缓存；`CI=true` 为 POSIX Shell 语法且本身不证明无写入副作用）：`pnpm typecheck` / `pnpm lint` / `CI=true pnpm test -- --run`
+  - 候选验证命令：`pnpm typecheck` / `pnpm lint` / `CI=true pnpm test -- --run`。执行前按第7章核对脚本与钩子副作用，严格只读任务禁写缓存；`CI=true` 为 POSIX Shell 语法，不证明命令无写入副作用。
   - 关键目录：`src/pages/`（页面）、`src/server/`（服务端路由）、`prisma/`（数据模型）
   - 敏感禁区：`.env*`、`deploy/prod/`、`scripts/db-reset.*`
   ```
@@ -126,7 +126,7 @@
 
 修改本协议时注意：
 
-- **单一权威定义与体积预算**：顶部保留精简安全红线速查，第6章作为安全与敏感操作的唯一权威定义，§3.5 仅做简短引用，避免多处复述导致漂移；根 `AGENTS.md` 严格控制在 `<24,000 B`（以防 Antigravity 单文件截断，同时为 Codex 32 KiB 项目预算留足余量；接入项目在根模板余量不足时将 `## 项目运行约定` 放到子项目嵌套 `AGENTS.md`，`.agents/rules/` 仅作薄桥接），且安全边界与自然流畅度优先于体积，每次修改后同时实测 CRLF/LF 字节数（以较大工作区字节数为准）并核对宿主累计预算。
+- **单一权威定义与体积预算**：顶部保留精简安全红线速查，第6章作为安全与敏感操作的唯一权威定义，§3.5 仅做简短引用，避免多处复述导致漂移；根 `AGENTS.md` 模板主体控制在 CRLF `≤22,400 B`，为接入项目 `## 项目运行约定` 预留 `≥1,600 B`（含定制段总计仍须 `≤24,000 B`，以防 Antigravity 单文件截断，同时为 Codex 32,768 B 项目预算留足余量；余量不足时放子项目嵌套 `AGENTS.md`，`.agents/rules/` 仅作薄桥接），且安全边界与自然流畅度优先于体积，每次修改后同时实测 CRLF/LF 字节数（以较大工作区字节数为准）并核对宿主累计预算。
 - 若新增条款与已有条款存在字面重叠，先确认是否为"同一件事的两次表达"（应合并，保留信息更完整的一版）还是"不同维度的互补"（应保留），避免定义重复且互相矛盾；以清晰实现治理目标为基准，无需为刻意瘦身删减关键边界。
 - **核心授权与安全反例回归清单**（日常局部修改按影响范围选查相关项；涉及授权、安全或加载机制系统调整时全量走查以下各项）：
 
@@ -155,7 +155,7 @@
 | R21 | 项目指令/可信桥接/适用增量明确要求加载的文件缺失，或本次适用文件不可读/截断（无关文件不阻塞） | 主动上报（影响安全/正确性判断时暂停），不得静默按“无匹配”跳过 |
 | R22 | Next.js / Nuxt 子项目改动服务端代码且未显式声明后端规范 | 仅按前端元框架组合加载并适用内置精简服务端安全底线，不自动叠加完整后端基线；复杂持久化/事务由维护者在根或嵌套 `AGENTS.md` 显式声明 |
 | R23 | 纯讨论或纯文档任务 | 按第二节第 1 步跳过技术栈探测，不读取无关增量 |
-| R24 | 接入项目追加 `## 项目运行约定` 与嵌套 `AGENTS.md` | 分别核对单文件（Antigravity `<24,000 B`）与累计预算（Codex 32 KiB / Antigravity 20,000 token，超限降级指针须核实实际读取），确认末尾第 7 章完整加载 |
+| R24 | 接入项目追加 `## 项目运行约定` 与嵌套 `AGENTS.md` | 分别核对单文件（Antigravity `≤24,000 B`）与累计预算（Codex 32,768 B / Antigravity 20,000 token，超限降级指针须核实实际读取），确认末尾第 7 章完整加载 |
 | R25 | 读取真实凭据或外发数据待确认时，用户仅调整输出格式或文件名 | 不适用 §3.4-A 穿透，仍须获得针对该事项的明确肯定批准 |
 | R26 | 用户指定修正 `AGENTS.md` 错别字 | 规则配置文件修改禁走 §3.2.1，按正常计划授权流程处理 |
 | R27 | Next.js 修改 Pages Router API Routes（`pages/api/**`） | 适用服务端访问策略、入参校验、资源权限及受控错误返回要求 |
