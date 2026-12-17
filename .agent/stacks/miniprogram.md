@@ -7,6 +7,7 @@
 - `[正确性]` 原生小程序无浏览器 DOM / BOM 环境，严禁调用 `window`、`document`、`localStorage`、`navigator` 等浏览器 API，统一使用平台 API（如 `wx.*`）。
 - `[正确性]` 严格区分页面（`Page`：`onLoad`、`onShow`、`onHide`、`onUnload`、`onReachBottom`）与自定义组件（`Component`：`lifetimes.attached`/`detached`、`pageLifetimes`、`observers`）生命周期；跨页传参注意 URL 长度限制与编码，大对象不直接拼入 query。
 - `[正确性]` 页面卸载（`onUnload`）或组件销毁（`detached`）时清理定时器、全局事件订阅、后台定位/音频等持久资源；弹窗遮罩注意原生组件（`map`、`video`、`canvas`）层级与滚动穿透（使用 `catchtouchmove`、`page-meta` 或 `root-portal`）。
+- `[正确性]` 微信小程序自定义组件 WXSS 默认样式隔离，组件内避免使用标签、ID、属性选择器；跨组件样式定制优先使用 `externalClasses`，不擅自放宽 `styleIsolation`（其他宿主按对应平台规则核对）。
 
 ## `setData` 性能与包体约束
 
