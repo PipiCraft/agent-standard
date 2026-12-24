@@ -1,7 +1,7 @@
 ---
 name: code-review-and-analysis
 description: >-
-  代码或规则审查（Code Review）、Git Diff、暂存区、提交、PR、文件和模块回归检查，
+  代码或规则审查（Code Review）、本地改动与工作区自查、Git Diff、暂存区、提交、PR、文件和模块回归检查，
   Bug 定位、根因与影响分析、单条或批量审查意见判伪、修复方案择向及修改计划。
   按意图组合只读流程。纯概念问答、项目明确允许的轻量直改及已批方案实施无需触发。
 ---
