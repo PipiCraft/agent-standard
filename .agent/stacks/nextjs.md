@@ -12,17 +12,16 @@
 ## SSR 水合、请求隔离与版本边界
 
 - `[正确性]` 保证服务端与客户端首次渲染输出一致，避免 Hydration Mismatch：禁止在渲染期直接依赖非确定性值（`window`、`localStorage`、`Math.random()`、`Date.now()`、本地时区格式化）；浏览器专属逻辑放入 `useEffect` 或按项目既有客户端延迟挂载模式处理。
-- `[安全]` 禁止用模块级可变全局变量缓存用户请求态数据（SSR 多请求共享进程会导致跨用户数据串流与数据泄露）；按请求隔离上下文。
+- `[安全]` 跨请求状态隔离与私有缓存隔离遵守 `.agent/frontend-developer.md` `[安全]` 底线：SSR 进程多请求共享内存，禁止用模块级可变全局变量缓存用户请求态数据。
 - `[正确性]` 核对项目 Next.js 版本差异：
-  - App Router 中，Next.js 15 起 `params`、`searchParams`、`cookies()`、`headers()`、`draftMode()` 异步化（15 过渡期兼容同步访问，16 彻底移除）；服务端用 `await`，客户端组件**仅对传入的 `params` / `searchParams` Promise** 可在 React 19+ 用 `use()` 解包，`cookies()`/`headers()`/`draftMode()` 严格仅限服务端；
-  - 14 中 `fetch` 与 GET Route Handler 默认缓存，15+ 默认不缓存；`'use cache'` 于 15 实验性引入、16 需在 `next.config` 显式开启 `cacheComponents: true` 后使用，16 另引入 `proxy.ts` 并移除 `next lint`；动态用户数据显式声明 `cache: 'no-store'` 或既有动态策略，不依赖隐式缓存。
+  - App Router 中，Next.js 15 起 `params`、`searchParams`、`cookies()`、`headers()`、`draftMode()` 异步化（15 过渡期兼容同步访问，16 彻底移除）；服务端用 `await`，上述 Next.js 请求 API 中仅传入的 `params` / `searchParams` Promise 可在客户端组件（React 19+）用 `use()` 解包（不限制其他合法业务 Promise 传递），`cookies()`/`headers()`/`draftMode()` 严格仅限服务端；
+  - 区分数据请求缓存（`fetch`）、路由响应缓存（Route Handler）与页面静态生成/预渲染：14 中 `fetch` 与 GET Route Handler 默认缓存，15+ 默认不缓存；`'use cache'` 于 15 实验性引入、16 需在 `next.config` 显式开启 `cacheComponents: true` 后使用，16 另引入 `proxy.ts` 并移除 `next lint`；动态私有用户数据须核实最终对外响应隔离效果并显式声明动态策略（不因单次 `fetch` 关闭缓存即假定整页或响应不被共享缓存）。
 
 ## 安全边界
 
-- `[安全]` 仅允许公开到浏览器的配置才使用 `NEXT_PUBLIC_` 前缀；严禁将数据库凭证、内部密钥、服务端 Token 加上 `NEXT_PUBLIC_` 或通过 Server Component props、`initialData` 或 Pages Router `getServerSideProps`/`getStaticProps` 返回值序列化下发到客户端；禁止在共享 `'use cache'` 作用域内缓存未隔离用户维度的私有数据。
-- `[安全]` Server Actions（`'use server'`）、App Router Route Handlers 与 Pages Router API Routes（`pages/api/**`、`src/pages/api/**` 等）均视为外部可调用入口，须明确访问策略并验证入参：受保护入口必须在服务端独立完成身份认证与资源权限校验（不得仅依赖前端隐藏或单一 `middleware`/`proxy`），公开入口按契约实施必要限流/校验，第三方回调按约定验证来源与签名；直接读库或以服务端凭据调用服务返回非公开数据的 Server Component / getServerSideProps / generateMetadata 同样须在服务端校验当前主体对目标资源的归属与权限（修改鉴权逻辑本身按 `AGENTS.md` §3.5 / 第6章标注暂停点）。
-- `[安全]` 服务端数据库查询的数据值使用参数化绑定或 ORM 安全接口，动态标识符及可写字段须白名单映射；外部输入驱动的请求校验协议、可信主机及解析/重定向后的实际目标，禁止直接拼接外部输入到命令，文件路径须规范化并限制在受控根目录内；基于 Cookie 的状态变更须具备 CSRF 防护，缺失时上报；对外仅返回受控错误信息，严禁泄露内部堆栈、敏感配置及凭据。
-- 涉及复杂事务、交易、幂等或大规模持久化逻辑时，提示由项目维护者在项目根或嵌套 `AGENTS.md` 中显式声明叠加 `.agent/backend-developer.md`，不擅自修改规则文件。
+- `[安全]` 服务端通用安全红线（SQL/NoSQL 参数化与操作符校验、动态标识符/可写字段白名单、SSRF/命令/路径穿越、Cookie CSRF 防护缺失上报、受控错误返回、私有数据跨请求缓存/预渲染隔离及复杂后端显式叠加 `.agent/backend-developer.md` 提示）严格遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Next.js 专有边界：
+- `[安全]` 仅允许公开到浏览器的配置才使用 `NEXT_PUBLIC_` 前缀（或 `next.config` 构建注入 `env`）；严禁将数据库凭证、内部密钥、服务端 Token 放入客户端公开配置，或通过 Server Component props、`initialData`、Pages Router `getServerSideProps`/`getStaticProps` 返回值序列化下发到客户端；禁止在共享 `'use cache'` 作用域内缓存未按用户、租户及权限维度隔离的私有数据。
+- `[安全]` Server Actions（`'use server'`）、App Router Route Handlers 与 Pages Router API Routes（`pages/api/**`、`src/pages/api/**` 等）均视为外部可调用入口，受保护入口必须在服务端独立完成身份认证与资源权限校验（不得仅依赖前端隐藏或单一 `middleware`/`proxy`），公开入口按契约实施必要限流/校验，第三方回调按契约验证来源真实性（契约规定签名时必须验签），必要校验缺失时上报；直接读库或以服务端凭据调用服务返回非公开数据的 Server Component / `getServerSideProps` / `generateMetadata` 同样须校验当前主体对目标资源的归属与权限（改鉴权逻辑本身按 `AGENTS.md` §3.5 / 第6章标【暂停点】）。
 
 ## 验证衔接
 
