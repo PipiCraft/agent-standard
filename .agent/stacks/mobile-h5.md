@@ -1,6 +1,6 @@
 # 移动端 H5 与 Hybrid WebView 增量
 
-> 适用：移动端浏览器 H5 与 App 内嵌 WebView 页面（按移动端适配/UI 库/JSBridge/`viewport` 等线索识别），与对应前端框架增量叠加加载。
+> 适用：移动端浏览器 H5 与 App 内嵌 WebView 页面（按移动端适配/UI 库/JSBridge/`viewport` 等线索识别），叠加对应前端组合（含领域基线与按根协议匹配的语言/框架增量）；本文件 DOM/视口与浏览器交互规则仅适用于浏览器与 H5 WebView 渲染分支，uni-app 等非 H5 渲染目标按对应框架增量执行。
 
 ## 视口、安全区与键盘适配
 
@@ -21,4 +21,4 @@
 
 ## 验证衔接
 
-- 按 `AGENTS.md` 第7章运行项目适用的只读检查；真机 iOS/Android 兼容性与 WebView 桥接若无法实测，交付时明示未验证项。
+- 验证按 `AGENTS.md` 第7章执行；真机 iOS/Android 兼容性与 WebView 桥接若无法实测，交付时明示未验证项。

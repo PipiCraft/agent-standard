@@ -15,11 +15,12 @@
 - `[安全]` 跨请求状态隔离与私有缓存隔离遵守 `.agent/frontend-developer.md` `[安全]` 底线：SSR 进程多请求共享内存，禁止用模块级可变全局变量缓存用户请求态数据。
 - `[正确性]` 核对项目 Next.js 版本差异：
   - App Router 中，Next.js 15 起 `params`、`searchParams`、`cookies()`、`headers()`、`draftMode()` 异步化（15 过渡期兼容同步访问，16 彻底移除）；服务端用 `await`，上述 Next.js 请求 API 中仅传入的 `params` / `searchParams` Promise 可在客户端组件（React 19+）用 `use()` 解包（不限制其他合法业务 Promise 传递），`cookies()`/`headers()`/`draftMode()` 严格仅限服务端；
-  - 区分数据请求缓存（`fetch`）、路由响应缓存（Route Handler）与页面静态生成/预渲染：14 中 `fetch` 与 GET Route Handler 默认缓存，15+ 默认不缓存；`'use cache'` 于 15 实验性引入、16 需在 `next.config` 显式开启 `cacheComponents: true` 后使用，16 另引入 `proxy.ts` 并移除 `next lint`；动态私有用户数据须核实最终对外响应隔离效果并显式声明动态策略（不因单次 `fetch` 关闭缓存即假定整页或响应不被共享缓存）。
+  - 区分数据请求缓存（`fetch`）、路由响应缓存（Route Handler）与页面静态生成/预渲染：14 中 `fetch` 与 GET Route Handler 默认缓存，15+ 默认不缓存；`'use cache'` 于 15 实验性引入、16 需在 `next.config` 显式开启 `cacheComponents: true` 后使用，16 另引入 `proxy.ts` 并移除 `next lint`；动态私有用户数据须核实最终对外响应隔离效果并显式声明动态策略（不因单次 `fetch` 关闭缓存即假定整页或响应不被共享缓存）；
+  - Next.js 16 默认使用 Turbopack 构建（dev/build）；既有自定义 webpack 配置或 loader 须核对 Turbopack 兼容性，或按项目约定显式使用 `--webpack` 回退，不擅自修改构建配置。
 
 ## 安全边界
 
-- `[安全]` 服务端通用安全红线（SQL/NoSQL 参数化与操作符校验、动态标识符/可写字段白名单、SSRF/命令/路径穿越、Cookie CSRF 防护缺失上报、受控错误返回、私有数据跨请求缓存/预渲染隔离及复杂后端显式叠加 `.agent/backend-developer.md` 提示）严格遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Next.js 专有边界：
+- `[安全]` 服务端通用安全红线严格遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Next.js 专有边界：
 - `[安全]` 仅允许公开到浏览器的配置才使用 `NEXT_PUBLIC_` 前缀（或 `next.config` 构建注入 `env`）；严禁将数据库凭证、内部密钥、服务端 Token 放入客户端公开配置，或通过 Server Component props、`initialData`、Pages Router `getServerSideProps`/`getStaticProps` 返回值序列化下发到客户端；禁止在共享 `'use cache'` 作用域内缓存未按用户、租户及权限维度隔离的私有数据。
 - `[安全]` Server Actions（`'use server'`）、App Router Route Handlers 与 Pages Router API Routes（`pages/api/**`、`src/pages/api/**` 等）均视为外部可调用入口，受保护入口必须在服务端独立完成身份认证与资源权限校验（不得仅依赖前端隐藏或单一 `middleware`/`proxy`），公开入口按契约实施必要限流/校验，第三方回调按契约验证来源真实性（契约规定签名时必须验签），必要校验缺失时上报；直接读库或以服务端凭据调用服务返回非公开数据的 Server Component / `getServerSideProps` / `generateMetadata` 同样须校验当前主体对目标资源的归属与权限（改鉴权逻辑本身按 `AGENTS.md` §3.5 / 第6章标【暂停点】）。
 

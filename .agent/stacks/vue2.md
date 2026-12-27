@@ -24,7 +24,7 @@
 
 ## 生命周期、模板与 JS 兼容
 
-- `[正确性]` 按资源所有权清理副作用：Options API 在 `beforeDestroy`、Composition API 在 `onBeforeUnmount` 释放组件持有资源，`keep-alive` 缓存组件仅可见期副作用在 `deactivated` 暂停；SSR 服务端不依赖客户端销毁钩子；事件总线 `bus.$off(event, handler)` 须传原回调引用。
+- `[正确性]` 按资源所有权清理副作用：Options API 在 `beforeDestroy`、Composition API 在 `onBeforeUnmount` 释放组件持有资源，`keep-alive` 缓存组件仅可见期副作用在 `deactivated` 暂停、返回时在 `activated`（Composition API `onActivated`）按需恢复且避免与首次挂载重复注册；SSR 服务端不依赖客户端销毁钩子；事件总线 `bus.$off(event, handler)` 须传原回调引用。
 - `[正确性]` 单根节点模板；`v-for` 稳定唯一 `:key`（`<template v-for>` 的 `:key` 放实际子元素上）；`v-if` 切换同类元素需重置状态加不同 `:key`；禁同节点混用 `v-if` 与 `v-for`（Vue 2 中 `v-for` 优先）；`v-show` 不支持 `<template>` 与 `v-else`。
 - `[默认偏好]` 模板优先使用 `:`、`@` 简写（2.6+ 具名插槽 `#name`、默认插槽 `#default`）；简单表达式直接保留，复杂或重复派生提取为 `computed`，带参计算与交互行为使用 `methods`；按挂载销毁、状态保留及切换频率选用 `v-if` 或 `v-show`。
 - `[正确性]` 依赖 `this` 的选项顶层不用箭头函数；新 JS 语法（如 `?.`、`??`）核对 Babel/ESLint，**用于模板表达式须另核对模板编译链**（Vue 2.6 模板编译器默认不支持）。

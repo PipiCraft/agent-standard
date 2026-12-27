@@ -19,7 +19,7 @@
 ## 安全边界
 
 - `[安全]` 遵守 `.agent/backend-developer.md` 跨请求状态隔离：禁止在模块级可变全局变量中保存请求/用户态数据，跨异步/线程请求上下文使用 `contextvars` 或框架请求对象传递（`ContextVar` 默认值不得用可变对象；`loop.run_in_executor`/`ThreadPoolExecutor` 不自动传播上下文，跨线程按需显式传递或使用 `copy_context().run`；本作用域负责 `set()` 的上下文须在 `finally` 中 `reset(token)` 防线程复用串流）。
-- `[安全]` 严禁对不可信输入使用 `eval`、`exec`、`pickle.load(s)`、不带 `SafeLoader` 的 `yaml.load`（优先 `yaml.safe_load`）、`os.system`/`os.popen` 或 `subprocess` 系列 `shell=True` 拼接字符串（改用参数列表并校验白名单）；禁止将不可信输入直接作为服务端模板源码渲染（防 SSTI）或滥用 `mark_safe`/`|safe` 绕过自动转义；SQL 查询一律使用参数化绑定或 ORM 安全接口，严禁 f-string / `%` / `+` 拼接 SQL。
+- `[安全]` 严禁对不可信输入使用 `eval`、`exec`、`pickle.load(s)`、不带 `SafeLoader` 的 `yaml.load`（优先 `yaml.safe_load`）、`os.system`/`os.popen` 或 `subprocess` 系列 `shell=True` 拼接字符串（改用参数列表并校验白名单）；禁止将不可信输入直接作为服务端模板源码渲染（防 SSTI）或滥用 `mark_safe`/`|safe` 绕过自动转义；SQL 数据值一律使用参数化绑定或 ORM 安全接口，严禁 f-string / `%` / `+` 拼接数据值；表名、列名、排序字段与方向等无法绑定的标识符仅允许由服务端固定白名单映射为预定义 SQL 标识符或片段，禁止直接拼接外部输入。
 - `[安全]` 路径拼接使用 `pathlib.Path.resolve()` 并通过 `Path.is_relative_to()`（3.9+）或 `os.path.commonpath()` 校验位于受控根目录内（防 `startswith` 前缀绕过与路径穿越）；防 SSRF 校验外部 URL 协议、主机白名单及解析后目标地址。
 
 ## 验证衔接

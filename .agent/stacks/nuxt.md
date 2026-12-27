@@ -11,10 +11,11 @@
 ## 目录约定与服务端边界
 
 - `[正确性]` 遵循项目既有 `srcDir`、自动导入与文件路由约定（Nuxt 3 常规在根目录 `pages/`、`components/`、`composables/`，Nuxt 4 默认移入 `app/` 下；`serverDir` 默认 Nuxt 3 为 `<srcDir>/server`、Nuxt 4 为 `<rootDir>/server`，以实际配置为准），不重复手动注册已自动导入的模块；仅服务端代码放入 `server/` 目录，不从客户端页面直接导入服务端实现。
+- `[正确性]` Nuxt 4 根级 `shared/` 仅放 `app/` 与 `server/` 共用且运行环境无关的代码（不得导入 Vue/Nuxt 组合式 API、`#app` 或 Nitro 服务端 API）；默认仅自动导入 `shared/utils/` 与 `shared/types/` 直属文件，嵌套目录需核对 `imports.dirs` 与 `nitro.imports.dirs`；未纳入自动导入的文件通过 `#shared` 显式引用，且 `shared/` 会同时进入两侧 TS 上下文。
 
 ## 安全边界
 
-- `[安全]` 服务端通用安全红线（SQL/NoSQL 参数化与操作符校验、动态标识符/可写字段白名单、SSRF/命令/路径穿越、Cookie CSRF 防护缺失上报、私有数据跨请求缓存/预渲染隔离及复杂后端显式叠加 `.agent/backend-developer.md` 提示）严格遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Nuxt 专有边界：
+- `[安全]` 服务端通用安全红线严格遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Nuxt 专有边界：
 - `[安全]` 服务端事件处理器（`server/api/`、`server/routes/`）按项目既有 `createError` 约定返回受控错误结构，严禁向客户端暴露内部错误堆栈。
 - `[安全]` 使用 `runtimeConfig` 时，私有密钥与服务端敏感配置仅放根级自定义字段（仅服务端可读；注意 `runtimeConfig.app` 为框架保留字段可在客户端访问），严禁放入 `runtimeConfig.public`（项目既有安全的服务端密钥/配置来源保持原契约）；严禁通过 `useState`、`useFetch` / `useAsyncData` 返回值或 SSR payload 序列化泄露密钥与无关敏感内部字段到客户端 HTML。
 - `[安全]` 所有 `server/api/` 与服务端路由均视为外部可调用入口，受保护入口及直接读库或以服务端凭据获取非公开数据的 SSR 逻辑必须在服务端独立完成身份认证及当前主体对目标资源的归属与权限校验，公开入口按契约限流/校验，第三方回调按契约验证来源真实性（契约规定签名时必须验签），必要校验缺失时上报（改鉴权逻辑本身按 `AGENTS.md` §3.5 / 第6章标【暂停点】）。

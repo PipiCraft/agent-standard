@@ -22,7 +22,7 @@
 - `[正确性]` 需保持 `reactive` 属性连接时避直接解构，用 getter、`toRef`/`toRefs`（父对象可能替换时用 `computed`）；响应式数组/集合中 `ref` 不自动解包，脚本须用 `.value`；需持续响应依赖变化的同步派生值使用 `computed`（或在模板/响应式渲染上下文直接计算，getter 保持纯净，不在其中改状态、请求接口或操作 DOM；仅需一次性快照时可直接求值），不用 `watch` / `watchEffect` 手动同步可直接推导的重复状态。
 - `[默认偏好]` 需明确监听源、前后值或精确控制触发条件时用 `watch`；依赖自然关联且无需显式列出时可用 `watchEffect`。
 - `[正确性]` `watch` 监听特定属性时传 getter 或 ref（避 `watch(props.id, ...)` 传静态值；直接监听 `reactive` 对象会隐式深监听，按需监听具体属性改用 getter，仅确需深追踪时加 `deep: true`）；`watchEffect` 仅追踪同步执行期间读取的依赖，异步回调首次 `await` 后读取的依赖不会被收集；`setup` 同步 `watch`/`watchEffect` 自动停，异步回调创建的须手动 `stop`。
-- `[正确性]` 异步副作用在本轮失效时取消旧请求或屏蔽旧结果，且需要及时生效的清理回调须在首个 `await` 前注册：兼容用 `onCleanup`；`onWatcherCleanup` 需 3.5+ 且须在首个 `await` 前同步注册。按资源所有权清理副作用：组件持有的 DOM/定时器/订阅在 `onUnmounted` 释放，`keep-alive` 缓存组件仅可见期轮询/监听在 `onDeactivated` 暂停、激活后按需恢复，SSR 服务端不依赖客户端 `onUnmounted`；大型外部实例按需 `shallowRef` / `markRaw`。
+- `[正确性]` 异步副作用在本轮失效时取消旧请求或屏蔽旧结果，且需要及时生效的清理回调须在首个 `await` 前注册：兼容写法使用回调参数 `onCleanup`（`watch(source, (newVal, oldVal, onCleanup) => ...)` 第三参或 `watchEffect((onCleanup) => ...)` 第一参，绑定 watcher 实例、跨 `await` 仍可用，不是从 `vue` 导入的函数）；`onWatcherCleanup()` 为 3.5+ 从 `vue` 导入的函数，须在首个 `await` 前同步注册。按资源所有权清理副作用：组件持有的 DOM/定时器/订阅在 `onUnmounted` 释放，`keep-alive` 缓存组件仅可见期轮询/监听在 `onDeactivated` 暂停、激活后按需恢复，SSR 服务端不依赖客户端 `onUnmounted`；大型外部实例按需 `shallowRef` / `markRaw`。
 - `[正确性]` 依赖实例、生命周期或自动清理的 composable 默认在 `setup` 或其同步调用链中调用；3.3+ 契约接受普通值/ref/getter 的 composable 边界内部可按需用 `toValue()` 归一化（需追踪变化时在响应式上下文内读取）。
 
 ## 模板与语言分支

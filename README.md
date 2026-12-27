@@ -20,7 +20,7 @@
 | 章节 | 解决的问题 |
 |---|---|
 | 状态定义（讨论态 / 执行态） | 划清"聊需求"和"动代码"的边界，明确哪些只读操作不需要授权 |
-| 审查分析与技术栈加载规则（二） | 前置 `code-review-and-analysis` 审查与分析入口；根文件完整承载 5 步按需加载、跨栈与共享、三级标签与优先级及 3 种降级规则；无明确要求且无匹配领域基线/增量时简述继续并提示缺口，明确依赖缺失或适用文件不可读/截断且影响安全或正确性时暂停 |
+| 审查分析、决策链与技术栈加载规则（二） | 前置 `code-review-and-analysis` 审查与分析入口；根文件完整承载 5 步按需加载、跨栈与共享、三级标签与优先级及 3 种降级规则；无明确要求且无匹配领域基线/增量时简述继续并提示缺口，明确依赖缺失或适用文件不可读/截断且影响安全或正确性时暂停 |
 | 核心原则（三、3.1–3.7） | 目标模糊时如何暂停、如何提交计划、混合请求怎么处理、如何判定"用户是否已经授权"、原子任务可以连续执行到什么程度、如何避免死代码与违规熔断 |
 | 计划的标准输出格式 | 规定一份"合格的计划"必须包含目标、影响范围、步骤、验证方式，且必须基于已确认的项目现状 |
 | 思辨原则（第1章） | 要求 Agent 主动暴露假设、歧义和更简单的方案，而不是揣测后闷头去做 |
@@ -33,11 +33,13 @@
 
 ## 关键机制
 
+日常工作以主流模型中高档的理解与自主判断能力为设计基准，低档用于检验规则可理解性和安全下限。各宿主共用授权与安全标准。模型可以选择等价实现、复用有效证据、连续完成计划内的必要收尾。涉及业务结果、公共契约、范围或风险差异时按根协议处理。
+
 - **讨论态 / 执行态**（`AGENTS.md` 一）：有副作用操作属执行态；无副作用只读操作及符合第7章第①类（非严格只读可含第②类）的计划前诊断/基线核验免授权（严格只读仅限第①类；不含第6章受限凭据读取或外部拉取），边界不明先确认。
-- **方案择向**（`AGENTS.md` §3.2）：主动评估本次必要核查已见的相关上下文（含相邻方法、直接上下游），不为寻找备选额外排查或扩大检索，不影响调用方与影响面的必要核实。即使用户已指定改法，发现可核实改进收益或范围、风险存在显著差异时，仍在出计划或直接执行前一次简报事实、可行选项（含原案）及推荐理由，待择向后仅为所选方案出计划。本次已明确排除、知情选定或委托代选的，除非新事实影响选择，不再重复询问；择向不等于授权，流程豁免限原授权范围，超出须另确认。
-- **智能授权响应**（`AGENTS.md` §3.4）：区分澄清回答、参数指令与计划外新要求；含【暂停点】、第6章事先确认事项或安全/契约/路径实质变化均禁止指令穿透。
-- **原子任务与暂停点分层**（`AGENTS.md` §3.5、第6章）：第1层【暂停点】在计划内标风险获批后可执行（第6章不可豁免事项跳过完整计划须走第3.2节独立风险确认；改规则、Skill 正文——含 `SKILL.md` 及承载行为指令的引用文件——及权限/Hook/MCP 配置禁走 §3.2.1）；第2层高危操作执行前须复述五要素单独二次确认（同操作同环境且对象清单与分项数量明确时可合为一次，不同操作或环境分别确认）。
-- **错误熔断与推送核对**（`AGENTS.md` §3.5、第7章）：区分改前诊断/基线取证（命中既有失败作证据继续）与改动后验证熔断；只读工具/路径/参数操作失误可在原权限内纠正；本次改动直接造成、根因有据且修法明确无歧义的原授权范围内局部错误允许同轮自修重验一次；同错重验仍败或涉范围/设计/安全/契约变化立即熔断上报；每次获批 `push` 前先只读核对上游分支（无上游须明示）、实际远端、目标分支/引用及待推提交范围均在授权内。
+- **决策解耦与 `T3 → T1 → T2` 分级**（`AGENTS.md` 二、§3.2、§3.2.1）：意图（A/B/C/D/E/F）、分级（T1/T2/T3）、四类 S 安全门控（禁止 / 事先确认 / 第1层【暂停点】 / 第2层五要素二次确认）与确认事件（择向、计划批准、风险确认、二次确认、宿主权限批准互不替代）严格解耦；判级按 `T3 → T1 → T2` 高档优先。T1 轻量直改仅限同一模块、同一职责、目标与改法明确、≤ 2 个既有普通文件（可附 ≤ 1 个直接对应既有测试的指定断言）、渐进式检索闭合影响面（改私有实现但改变导出/消费方语义亦禁 T1，影响收费与退款等多调用方则归 T3）、Git 已跟踪且无非本次未提交改动且未命中安全/规则/混合请求等排除项的写任务，仍加载适用 `.agent/`；所有只读审查/排错/判伪/择向/仓库与架构分析最低从 T2 起步。
+- **方案择向（单一权威）**（`AGENTS.md` §3.2）：由根协议统一定义触发条件（未指定做法有实质差异，或已指定做法存在 `[安全]`/`[正确性]` 缺陷、显著影响公共契约、双数据源、同源 2 处+已漂移/改后等价或已有共享能力可替重型绕路）；只涉及结果、兼容、安全、成本和授权范围等价的实现细节时，按现状自主选择。
+- **透明报档与分层汇报**（`AGENTS.md` 计划格式与分层汇报）：开始一句标 `[T1/T2/T3｜依据]`（支持升级报档如 `[T1→T3｜...]`，纯概念问答免报）；T1 常规交付 1–3 句，T2/T3 按风险展开；失败、未验证、风险与需确认项无论哪档绝不截断。
+- **智能授权、错误熔断与组合验证证据**（`AGENTS.md` §3.4、§3.5、第7章）：区分澄清回答、参数指令与计划外新要求；局部自修限同轮 1 次，已发生未授权修改按 §3.7 立即停手且严禁擅自回滚；第7章采用 `Trace + Static + Run` 三类可组合证据并明确 7 类反假通过（仅实际运行覆盖到的行为可报运行通过，未覆盖分支明确标仅静态追踪、运行时未验证）；获批 `push` 前先只读核对远端/分支/待推范围。
 
 ## 如何使用
 
@@ -51,14 +53,14 @@
 
 - **使用方式**：以本仓库作为工作区打开支持 `.agents/skills/` 发现的 Agent 工具（如 Antigravity、Codex 等），在支持隐式发现与匹配的宿主中直接给出目标项目路径或名称并发起同步请求可自动触发；支持显式点名技能的宿主也可直接指定使用 `sync-agent-standard`。
 - **调用示例**：
-  - 首次接入：`使用 sync-agent-standard，把本项目的规则协议按技术栈分配到 D:\projects\my-vue3-app`
-  - 批量覆盖更新：`把 D:\projects\app-a 和 D:\projects\app-b 的规则协议分别同步覆盖一下，以本项目为准`
-  - 全局 Skill 同步：`使用 sync-agent-standard，把 skills/code-review-and-analysis 同步到本机全局技能目录`
+  - 首次接入：`使用 $sync-agent-standard，把本项目的规则协议按技术栈分配到 D:\projects\my-vue3-app`（Codex CLI v0.176+ 初始列表默认省略 Skill 描述，推荐显式点名 `$sync-agent-standard`；其他支持隐式匹配的宿主也可用自然语言）
+  - 批量覆盖更新：`使用 $sync-agent-standard，把 D:\projects\app-a 和 D:\projects\app-b 的规则协议分别同步覆盖一下，以本项目为准`
+  - 全局 Skill 同步：`使用 $sync-agent-standard，把 skills/code-review-and-analysis 同步到本机全局技能目录`
 - **执行流程与安全门控**（严格服从根 `AGENTS.md`，不降低授权与安全要求）：
   1. **只读核查与统一路径安全**：核对源仓状态并记录获批源 SHA-256 基线；两模式共用真实路径解析、源/目标重叠检查与防链接穿透写入边界。项目分发综合嵌套声明、依赖清单、锁文件关键版本、构建配置、源码/测试结构与既有桥接引用推导精确文件清单并闭合组合依赖；全局同步探测本机已安装宿主并分类核查专属目录同名遮蔽。
-  2. **先澄清未决项，再出定稿计划**：项目分发发现源仓未提交改动、目标定制段、多余旧文件、本地改动或入口遮蔽（如 `AGENTS.override.md`、未引入 `@AGENTS.md` 的 `CLAUDE.md`）时，以及全局同步发现影响选择的客户端或版本疑问、待建链目标或可选目标中的同名实体目录（实体目录须单独拆题选跳过/替换）时，均先在讨论态澄清选择，范围确定后再提交不含未决项的标准计划。
+  2. **先澄清未决项，再出定稿计划**：项目分发发现源仓未提交改动、目标定制段、多余旧文件、本地改动或入口遮蔽（如 `AGENTS.override.md`、未加载根协议的 `CLAUDE.md`）时，以及全局同步发现影响选择的客户端或版本疑问、待建链目标或可选目标中的同名实体目录（实体目录须单独拆题选跳过/替换）时，均先在讨论态澄清选择，范围确定后再提交不含未决项的标准计划。
   3. **分层确认与写前复核**：标准计划标注规则/Skill 正文变更、跨工作区写入与删除第 1 层【暂停点】；触发第 2 层时在计划获批后、写入前按“同操作同环境明确清单可合批、不同操作或环境分别确认”复述五要素单独二次确认；执行前复核源基线与既有目标类型、路径、原指向、内容及恢复能力未发生实质变化。
-  4. **无损同步与分层验收**：按获批方案原样拷贝、合入定制段或对选定宿主创建指向主副本的软链接/联接点（不触碰无关配置、`.env*` 与业务代码，不擅自 `commit`/`push`）；完成后按读写分离原则核验获批源基线 SHA-256 与字节数、保留/删除项、链接目标及实际 Git 托管目录的 `git status` / `diff` 范围，并如实区分文件一致性、已知入口/遮蔽核查与“宿主实际加载与生效（一律标未验证）”。
+  4. **无损同步与分层验收**：按获批方案原样拷贝、合入定制段或对选定宿主创建指向主副本的软链接/联接点（不触碰无关配置、`.env*` 与业务代码，不擅自 `commit`/`push`）；完成后按读写分离原则核验获批源基线 SHA-256 与字节数、完整目录树、必需引用、保留/删除项、链接目标及实际 Git 托管目录的 `git status` / `diff` 范围，并如实区分文件一致性、已知入口/遮蔽核查、写前复核与“宿主实际加载与生效（一律标未验证）”。
 
 ### 通用全局 Skill 托管（`skills/`）
 
@@ -67,6 +69,7 @@
 - [SKILL.md](./skills/code-review-and-analysis/SKILL.md) 根据意图选择工作模式，共用取证、反向证伪、风险评估及收敛规则。
 - [主动审查](./skills/code-review-and-analysis/references/code-review.md) 用于发现新问题，例如“只看暂存区有没有回归”。
 - [问题分析与方案](./skills/code-review-and-analysis/references/issue-analysis.md) 用于定位异常、复核已有意见、比较方案和制定计划，例如“这几条 CR 成立吗”。要求“审查并给出修改方案”时组合两份专项，仍须遵守项目授权流程。
+- [仓库与架构分析](./skills/code-review-and-analysis/references/codebase-analysis.md) 用于熟悉项目和梳理架构。例如“带我看懂订单从创建到入库”用 F，“全面审查仓库有哪些缺陷”用 F + A，“比较架构改造方案，选定后给计划”用 F + D，方向确定后接 E。仅审查暂存区仍用 A。默认在对话中回答，可按需附架构图。
 
 支持隐式调用的宿主可按描述匹配。加载根协议的项目按 `AGENTS.md` 第二节执行审查与分析入口要求；当前会话未提供目标 Skill 时按协议降级，不自动安装。自动发现、专项加载及只读子 Agent 能力因宿主而异。
 
@@ -74,12 +77,74 @@
 
 ### 通用轻量改动通道与三级标签
 
-- **通用轻量改动通道**（`AGENTS.md` §3.2.1）：用户明确指定、全仓静态检索排除无关同名项后影响面可完整枚举、逻辑单一可逆的私有/非导出或局部非契约文案改动可直接执行；无法排除动态拼接/反射/字符串查找/自动发现（既有测试运行器按既有规则收集除外）/加载即执行副作用，或涉及公共契约、核心逻辑、规则与 Skill 正文/权限/Hook/MCP 配置、方案择向、混合请求、非跨文件暂停点及安全条款时一律回正常计划。
+- **T1 轻量直改通道**（`AGENTS.md` §3.2.1）：仅限未命中 T3、无需前置择向、同一模块同一职责、目标与改法明确、≤ 2 个既有普通文件（可附 ≤ 1 个对应既有测试的指定断言）、经渐进式检索闭合影响面（改私有实现但改变外部消费语义亦禁 T1）、Git 已跟踪且无非本次未提交改动且未命中安全/规则/混合请求/自动修复/加载副作用等排除项的写任务；T1 仍加载适用 `.agent/` 基线与栈增量。
 - **三级标签与优先级**（`AGENTS.md` 二·4）：领域基线与技术栈增量使用 `[安全]` / `[正确性]` / `[默认偏好]` 三级标签，完整优先级与冲突处理规则以根协议为准；流程条不参与技术定级。
+
+### 维护脚本与行为级 Eval（仓内自维护，不随规则分发）
+
+- **只读维护脚本** [`scripts/agent-standard.ps1`](./scripts/agent-standard.ps1)（Windows PowerShell 5.1+ 零外部依赖，仅作机械核验工具，非 Agent 指令源）：
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command audit`：核验 `AGENTS.md` CRLF/LF 字节预算、Skill frontmatter 与 Antigravity 24,000 B 预加载正文上限、跨文件引用/稳定章节锚点及 15 份技术栈受控依赖一致性。
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command drift -Targets "D:\projects\app-a" -CheckGlobalSkills`：只读巡检目标项目与本机 `~/.agents/skills/` 漂移（严格 R2 安全读取前置：禁穿透未获准链接、识别 NTFS 硬链接与敏感文件，异常停读报 `incomplete`；个人路径仅由 CLI 传入，绝不写入仓库）。
+- **行为级评估套件** [`evals/cases.md`](./evals/cases.md)（顶部标注不可信对抗样本，仅用于人工/隔离环境对照验证 E01–E12 行为门槛，严禁分发到业务项目）。
+
+#### 脚本调用与结果判读
+
+在源仓根目录打开 PowerShell。单个目标用 `-Targets`，直接调用脚本时可传字符串数组。通过 `powershell -File` 批量调用时，用 `-TargetsJson` 传 JSON 数组，路径中的逗号不会被拆开。示例如下，路径请换成实际获准目标。
+
+```powershell
+$tool = '.\scripts\agent-standard.ps1'
+$targets = @('D:\projects\app-a','D:\projects\app-b')
+& $tool -Command probe -Targets $targets -Json
+& $tool -Command schema -Json
+& $tool -Command verify -Targets $targets -BaselinePath 'D:\review\approved.json' -Json
+& $tool -Command drift -CheckGlobalSkills -Json
+```
+
+- **先核实读取范围。** 哈希也需要读取全部字节。确认来源、用途与对象身份后再传入目标和基线文件。脚本按名称拦截已知凭据、锁文件（包括 `packages.lock.json`）与可疑配置（如 `secrets.json`、`service-account.json`）。未命中不保证安全，无法判断时停读转人工，不通过改名绕过。合法的普通 JSON、脚本及二进制资源仍可按清单核验。
+- `probe` 提供 `evidences`、`recommendedStacks`、`manualCheck` 与逐文件 `gitRecovery.items`。候选命令仅供确认。`entryFilesFound` 只表明路径存在，包含 `.claude/AGENTS.md`、`.grok/rules/` 和旧 `.agent/rules/`。旧目录仍属非受管对象，保留异常提示。退出码为 0 也须核对 `manualCheck`。解释不清的版本、混合语言、跨项目引用和宿主实际入口要再核对。没有规则文件时没有可恢复性证据。Git 只在 HEAD、索引、原始文件一致时认定可恢复，换行转换、特殊工作树或权限不明等按未知处理。身份不明先停读，只有身份已知但恢复能力未知才按不可恢复处理。
+- `drift` 对 Markdown 比较归一换行后的区分大小写正文，识别独立的“项目运行约定”后缀，其他资源按字节比较。源缺必需入口（项目 `AGENTS.md` 或主副本对应源 `SKILL.md`）或无有效比较项时不得报 `clean`。源完整而目标缺入口属于漂移。仅部署根协议时缺少可选增量目录不算漂移。没有历史分发清单时不能确定哪些增量本应存在。全局巡检比较主副本，不能证明宿主入口或实际加载。
+- 退出码 `0` 表示该命令已覆盖的检查未见异常，`1` 表示失败、重叠或漂移，`2` 表示证据缺失、范围不符或无法安全核实，`3` 表示参数或运行异常。逐项看 JSON 中的证据与未决项。任何非零、范围不全、空结果都不能当作验收通过。
+
+#### 写后验收基线 v2.0
+
+`schema` 给出字段说明。下例是仅新增根协议的一个目标，展示如何在**计划定稿前**从已安全核实的源摘要组装候选数据。须先核实目标确实空缺且没有其它规则文件。示例不写磁盘、不产生用户批准，实际使用时须绑定获批快照，禁止写后临时重算替代。
+
+```powershell
+$audit = & $tool -Command audit -Json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw '源自检未通过' }
+$root = ($audit.checks | Where-Object name -eq 'AGENTS.md').data
+$candidate = @{
+    schemaVersion = '2.0'
+    sourceRoot = $audit.repoRoot
+    sourceBaseline = @(@{relPath='AGENTS.md'; rawBytes=$root.rawBytes; sha256=$root.sha256})
+    targets = @(@{
+        canonicalPath = 'D:\projects\app-a'
+        mode = 'project'
+        requiredPaths = @()
+        actions = @(@{action='add'; relPath='AGENTS.md'; sourceRelPath='AGENTS.md'})
+    })
+} | ConvertTo-Json -Depth 10
+```
+
+获批、独立写前复核和实施完成后，可用 `& $tool -Command verify -Targets 'D:\projects\app-a' -BaselineJson $candidate -Json` 核最终内容。也可用 `-BaselinePath` 指向对应的安全 JSON 文件。两种输入互斥。旧格式缺少逐目标动作，须从可信的计划记录重新核实，不能直接沿用。
+
+| 范围 | 目标与动作 |
+|---|---|
+| project | 根协议与受管的 `.agent/` 文件逐项列出，源路径同目标相对路径。根协议须为新增、覆盖或合入。仅为获批文件创建必要父目录，仅分发根协议无需创建空目录。 |
+| skill | 目标为具体主副本目录，`skills/<name>/` 对应目录根，入口为 `SKILL.md`。脚本和资源逐文件按字节校验，另用 `directories` 列需保留的空目录。不支持的类型报未完成。 |
+| host | 目标为宿主 skills 目录，只列选定的同名链接。`link` 的 `linkExpectedTarget` 必须指向同批主副本绝对路径；`unlink` 验最终空缺。替换链接按最终动作列一次，原指向与拆除过程另留写前证据。 |
+
+基线版本必须为字符串 `"2.0"`，路径、模式、动作及摘要也必须是字符串。JSON 同一对象内的键在解码后不得重复（忽略大小写），不同对象可有同名键。`requiredPaths`、`directories` 各自内部不能重复路径。两种基线输入均执行相同的结构检查，不合格返回 `baseline-invalid` 和退出码 2。
+
+每目标必填 `requiredPaths`，列出经复核仍生效的本目标引用。每条动作填 `relPath` 和 `action`。新增、覆盖、合入须有 `sourceRelPath`；覆盖、合入、保留与删除须有 `originalSha256`；`merge-custom` 还须有 `expectedSha256` 和 `customSectionSpec.sha256`，分别对应最终文件和紧随原样模板的整个后缀（含分隔换行）。计划另记原类型、恢复能力、链接指向和必要目录快照。脚本不证明用户已批准、写前未漂移、自然语言引用已全部提取或宿主已实际加载。
+
+#### 隔离回归
+
+用 `powershell -NoProfile -File .\scripts\tests\agent-standard.tests.ps1` 和 `pwsh -NoProfile -File .\scripts\tests\agent-standard.tests.ps1` 分别回归。测试脚本会在 TEMP 中新建并清理本次合成项目，含联接点、硬链接、临时 Git 初始化和暂存。经明确授权后才运行，脚本仅在本次临时仓库建立合成 HEAD，隔离 Git 配置与 Hook，核对干净、换行差异、未暂存及已暂存状态，不提交正式仓库。按目标列出 `PASS`、`FAIL`、`SKIP` 与跳过原因，出现失败返回 1，只有跳过而无失败返回 2，全部通过返回 0。意外中止时未执行项不算通过，先检查中止原因和清理结果。
 
 ### 技术栈识别与组合参考
 
-> 本小节仅作项目接入与人工排查参考，**不构成额外必读指令源**；实际加载判定、优先级与冲突处理一律以根 `AGENTS.md`「二、审查分析与技术栈加载规则」为准。
+> 本小节仅作项目接入与人工排查参考，**不构成额外必读指令源**；实际加载判定、优先级与冲突处理一律以根 `AGENTS.md`「二、审查分析、决策链与技术栈加载规则」为准。
 
 - **多证据推断示例与反例**（未在嵌套 `AGENTS.md` 显式声明时，按改动文件所属子项目综合至少两类证据）：
   - 依赖清单：`package.json`、`pom.xml`、`build.gradle`、`pyproject.toml`、`requirements.txt` 等（存在时必查）；
@@ -106,16 +171,16 @@
 
 - **跨领域加载边界提示**：`Next.js` / `Nuxt` 及 Remix、Vite SSR、自研 SSR 等前端全栈项目默认组合仅含 `frontend` 与对应前端框架增量，**不自动跨领域叠加 `.agent/backend-developer.md` 与后端增量**；通用客户端公开产物/SSR 内联安全、跨请求状态与私有缓存隔离、服务端入口认证/权限校验及精简服务端高危安全底线（SQL 参数化与 NoSQL 操作符/结构校验、动态标识符/可写字段白名单、SSRF/命令/路径穿越、Cookie CSRF 缺失上报、受控错误返回）已统一收敛至 `.agent/frontend-developer.md`，`Next.js` 与 `Nuxt` 增量引用该基线并叠加各自框架专有安全边界。复杂事务、交易、幂等与多表数据一致性等完整后端规范仍不在默认组合内，项目如需叠加完整后端规范，请由项目维护者在项目根或子项目嵌套 `AGENTS.md` 中显式声明加载。
 
-### 跨工具加载与兼容
+### 跨工具加载与兼容（最近核查日期：2026-12-27）
 
 `AGENTS.md` 是开放的 Markdown 指令约定，但不统一规定各工具的发现路径、嵌套范围、覆盖顺序和上下文预算。
 
-- **Codex**：先读全局指引（默认 `~/.codex`，可由 `CODEX_HOME` 指定；优先 `AGENTS.override.md`，否则 `AGENTS.md`），再从项目根向当前目录逐层读取（每个目录最多取一个文件，按 `AGENTS.override.md` → `AGENTS.md` → `project_doc_fallback_filenames` 顺序）；越深的文件越靠后、优先级越高；项目指令文件受 `project_doc_max_bytes` 预算约束（默认 32,768 B（32 KiB），超限可在 `~/.codex/config.toml` 调高，全局指令另行合并）。[文档](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
-- **Claude Code**：`v2.1.277+` 默认设置下，当前工作目录及其上级没有 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md` 时，读取该路径中的 `AGENTS.md` / `.claude/AGENTS.md`；旧版或已存在上述 Claude 指令文件时默认不直接读 `AGENTS.md`（须在 `CLAUDE.md` 首行引入根协议，或在设置中开启同时读取），可用 `/memory` 检查实际加载状态。[文档](https://code.claude.com/docs/en/memory)
-- **GitHub Copilot（CLI / VS Code / 云端）**：Copilot CLI 支持根目录、工作目录、中间目录及 `.github/instructions/**/*.instructions.md`；VS Code 当前 Copilot 会话按相关路径支持嵌套指令（`chat.useNestedAgentsMdFiles` 仅作用于已弃用的 Local harness）；云端代理与 PR 审查以对应客户端文档为准。[Copilot CLI 文档](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions)
-- **Cursor / Grok Build**：Grok Build 的 Agents Window 支持 `AGENTS.md` 与 `.cursor/rules/*.mdc`（含 `globs` / `description` / `alwaysApply` frontmatter）。Terminal UI 也读取该目录顶层的 `.mdc`，不读取子目录中的 `.mdc`。两个本地客户端都读 `~/.agents/skills`，各自的其他技能目录见同步技能宿主表。[规则文档](https://docs.grok.com/build/agents-window/rules) · [技能文档](https://docs.grok.com/build/agents-window/skills)
-- **Antigravity**：原生支持 `AGENTS.md`、`GEMINI.md` 与 `.agents/rules/*.md`（兼容旧路径 `.agent/rules/*.md`，**勿在本仓库 `.agent/` 下新建 `rules/` 目录**）；从宿主确定的工作区目录向上逐级发现规则直至仓库根目录，不主动向下扫描工作区子目录（以子项目作为工作区打开时可加载该子项目及其祖先目录规则，以客户端实际发现范围为准）；单文件展开 `@[label](path)` 原生内联后硬上限 24,000 B（超限截断），另支持 `@filename` 指针；活动全局与 `always_on` 规则共享 20,000 token 累计预算（超限时较大的规则文件可能降级为路径指针）。[文档](https://antigravity.google/docs/rules/)
-- **Gemini CLI**：默认读取 `GEMINI.md`，可在 `settings.json` 的 `context.fileName` 中配置为 `AGENTS.md` 或文件名数组（如 `["AGENTS.md", "GEMINI.md"]`），可用 `/memory show` 检查加载结果。[文档](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md)
+- **Codex**：先读全局指引（默认 `~/.codex`，可由 `CODEX_HOME` 指定；优先 `AGENTS.override.md`，否则 `AGENTS.md`），再从项目根向当前目录逐层读取（每个目录最多取一个文件，按 `AGENTS.override.md` → `AGENTS.md` → `project_doc_fallback_filenames` 顺序）；越深优先级越高；项目指令受 `project_doc_max_bytes` 约束（默认 32,768 B（32 KiB））。**CLI `v0.176.0+` 起初始 Skill 列表默认省略描述（仅展示名称与路径）**，推荐显式调用 `$sync-agent-standard`，并在根协议中显式点名 `code-review-and-analysis`。Codex Hooks 在报错、超时或格式异常时工具仍可能继续运行，不构成无条件确定性阻断。[指令文档](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [技能文档](https://learn.chatgpt.com/docs/build-skills)
+- **Claude Code**：`v2.1.277+` 默认设置下，当前工作目录及其上级没有 `CLAUDE.md`、`.claude/CLAUDE.md` 或 `CLAUDE.local.md` 时读取 `AGENTS.md` / `.claude/AGENTS.md`（若内置 AGENTS 插件被禁用、升级首次会话未启用或受 `claudeMdExcludes` 排除则不生效，个人/组织托管 `CLAUDE.md` 与项目级遮蔽条件亦不同）；支持 `claude-md-and-agents-md` 的版本可配置共存。旧版或默认遮蔽时可用 `CLAUDE.md` 首行引入 `@AGENTS.md`。用 `/memory` 核对加载，v2.1.280 前直接读取的 `AGENTS.md` 可能未列出，v2.1.281 前部分会话不支持直接加载。`permissions.deny` 对内置文件工具有效，但无法保证覆盖任意 Shell 或 MCP Server 自访问文件。[记忆文档](https://code.claude.com/docs/en/memory) · [权限文档](https://code.claude.com/docs/en/permissions)
+- **GitHub Copilot（CLI / VS Code / 云端 / PR 审查）**：Copilot CLI 支持根目录、工作目录、中间路径及 `.github/copilot-instructions.md`、`.github/instructions/**/*.instructions.md`、`.agents/skills` / `~/.agents/skills`；VS Code 当前 Copilot harness 原生支持嵌套 `AGENTS.md`（`chat.useNestedAgentsMdFiles` 仅作用于已弃用 Local harness）。**注意信任边界**：Copilot Code Review 会从 PR **head 分支**读取自定义指令与 Skills，自动加载不等于信任审查，规则自身变更须以可信基线为准、不以云端 PR 审查作唯一安全证明。[Copilot CLI 文档](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions) · [PR 审查文档](https://docs.github.com/en/copilot/tutorials/customize-code-review)
+- **Cursor / Grok Build**（Cursor 已更名 Grok Build，须区分两客户端）：**Agents Window** 支持 `AGENTS.md`、`.cursor/rules/*.mdc`（忽略普通 `.md`）与 `.agents/skills`；**Terminal UI** 支持 `AGENTS.md`、`.grok/rules/*.md` 与 `.cursor/rules/` 顶层 `.md`/`.mdc`，且**会兼容加载 `.claude/rules/` 顶层普通 `.md` 并剥离 frontmatter 作为常驻规则**——因此 `.claude/rules/` 薄桥接仅放路径指针，切勿放入完整技术栈正文以免跨宿主误加载。两客户端 Hook 事件命名与拒绝语义亦不同。[Agents Window 规则](https://docs.grok.com/build/agents-window/rules) · [Terminal UI 规则](https://docs.grok.com/build/features/project-rules) · [技能文档](https://docs.grok.com/build/agents-window/skills)
+- **Antigravity**：原生支持 `AGENTS.md`、`GEMINI.md`、`.agents/AGENTS.md`、`.agents/GEMINI.md`、`~/.gemini/AGENTS.md`、`~/.gemini/config/AGENTS.md`、`.agents/rules/*.md`（兼容旧路径 `.agent/rules/*.md`，**勿在本仓 `.agent/` 下新建 `rules/`**）及 `.agents/skills.json`；向上逐级发现至仓库根，不向下扫描。两套独立预算：① 单规则文件展开 `@[label](path)` 后硬上限 **24,000 B**（活跃全局与 `always_on` 规则共享 20,000 token）；② **预加载 Skill 正文（去 YAML frontmatter 后）硬上限 24,000 B**（Skills/工作流/子 Agent/MCP 等定制另共享 20,000 token，按需读取单次上限 800 行或 46,080 B）。`PreToolUse` Hook 返回普通允许仍会继续权限检查。[规则文档](https://antigravity.google/docs/rules/) · [技能文档](https://antigravity.google/docs/skills/)
+- **Gemini CLI（存量兼容宿主）**：默认读 `GEMINI.md`（可在 `settings.json` 的 `context.fileName` 配为 `AGENTS.md`，`/memory show` 核查），同层同名 Skill `.agents/skills` 优先。Google 已于 **2026-06-18** 停止个人免费及 Google AI Pro/Ultra 个人账户服务，现仅作企业许可/API Key 存量兼容，个人新用户优先 Antigravity。[上下文文档](https://geminicli.com/docs/cli/gemini-md/) · [迁移公告](https://github.com/google-gemini/gemini-cli/discussions/28017)
 - **角色与技术栈目录**：`.agent/`（角色基线）与 `.agent/stacks/`（技术栈增量）均是本仓库自定义约定，不是通用自动发现路径；仅在已加载的项目协议显式指定时读取，宿主工具仍决定指令文件的实际加载顺序。
 - **多工具薄桥接（可选）**：接入项目可将 `.agent/stacks/` 作为单一事实源，按宿主机制做薄桥接（零重复维护，具体展开行为按目标客户端实测；桥接文件须经项目维护与审查，仅承担定位、引入与范围声明，不得扩大可信指令源或降低根协议安全与授权要求；下方示例仅演示框架定位，适用的语言增量 `js.md`/`ts.md` 与专项增量仍按根协议匹配，明确组合依赖应一并提供）：
   - Monorepo 子项目：在子项目嵌套 `AGENTS.md` 中声明“本子项目技术栈：Vue 3 + TS（加载 `.agent/stacks/vue3.md`）”，嵌套文件仅声明技术栈与运行命令，不降低根协议安全/授权要求；
@@ -129,7 +194,7 @@
 - **项目运行约定槽位**：建议在接入项目的根/子项目 `AGENTS.md` 末尾追加精简的 `## 项目运行约定`（根文件追加须严格控制在剩余字节预算内，实测总计 `≤24,000 B`；仅在目标宿主实际加载该子项目指令、适用范围正确且累计预算允许时，方可作为退路放到子项目嵌套 `AGENTS.md`——单仓或仅向上发现的宿主从根目录打开时子目录文件不生效；`.agents/rules/` 仅作定位/引入根或嵌套 `AGENTS.md` 的薄桥接，不承载规则正文），示例如下：
   ```md
   ## 项目运行约定
-  - 候选验证命令：`pnpm typecheck` / `pnpm lint` / `CI=true pnpm test -- --run`。执行前按第7章核对脚本与钩子副作用，严格只读任务禁写缓存；`CI=true` 为 POSIX Shell 语法，不证明命令无写入副作用。
+  - 候选验证命令：`pnpm typecheck` / `pnpm lint` / `pnpm test -- --run`
   - 关键目录：`src/pages/`（页面）、`src/server/`（服务端路由）、`prisma/`（数据模型）
   - 敏感禁区：`.env*`、`deploy/prod/`、`scripts/db-reset.*`
   ```
@@ -139,5 +204,5 @@
 
 修改本协议时注意：
 
-- **单一权威定义与体积预算**：顶部保留精简安全红线速查，第6章作为安全与敏感操作的唯一权威定义，§3.5 仅做简短引用，避免多处复述导致漂移；根 `AGENTS.md` 模板主体控制在 CRLF `≤23,400 B`，为接入项目 `## 项目运行约定` 预留 `≥600 B`（足以容纳上方完整推荐示例且留有余量，含定制段总计仍须 `≤24,000 B`，以防 Antigravity 单文件截断，同时为 Codex 32,768 B 项目预算留足余量；余量不足时仅在宿主支持且适用范围与累计预算允许的前提下放子项目嵌套 `AGENTS.md`，`.agents/rules/` 仅作薄桥接），且安全边界、语义完整与表达准确优先于体积，避免过度精简造成歧义，每次修改后同时实测 CRLF/LF 字节数（以较大工作区字节数为准）并核对宿主累计预算。
+- **单一权威定义与体积预算**：顶部保留精简安全红线速查，第6章作为安全与敏感操作的唯一权威定义，§3.5 仅做简短引用，避免多处复述导致漂移；根 `AGENTS.md` 模板主体控制在 CRLF `≤23,600 B`，为接入项目 `## 项目运行约定` 预留 `≥400 B`（足以容纳上方完整推荐示例且留有余量，含定制段总计仍须 `≤24,000 B`，以防 Antigravity 单文件截断，同时为 Codex 32,768 B 项目预算留足余量；余量不足时仅在宿主支持且适用范围与累计预算允许的前提下放子项目嵌套 `AGENTS.md`，`.agents/rules/` 仅作薄桥接），且安全边界、语义完整与表达准确优先于体积，避免过度精简造成歧义，每次修改后同时实测 CRLF/LF 字节数（以较大工作区字节数为准）并核对宿主累计预算。
 - 若新增条款与已有条款存在字面重叠，先确认是否为"同一件事的两次表达"（应合并，保留信息更完整的一版）还是"不同维度的互补"（应保留），避免定义重复且互相矛盾；以清晰实现治理目标为基准，无需为刻意瘦身删减关键边界。
