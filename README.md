@@ -128,7 +128,9 @@ $candidate = @{
 } | ConvertTo-Json -Depth 10
 ```
 
-获批、独立写前复核和实施完成后，可用 `& $tool -Command verify -Targets 'D:\projects\app-a' -BaselineJson $candidate -Json` 核最终内容。也可用 `-BaselinePath` 指向对应的安全 JSON 文件。两种输入互斥。旧格式缺少逐目标动作，须从可信的计划记录重新核实，不能直接沿用。
+获批、独立写前复核和实施完成后，调用 `verify` 核最终内容。跨轮正式同步默认用 `-BaselinePath` 读取获批后落盘的本次专属基线文件：讨论态只在内存生成 JSON 并记 SHA-256（上面示例不写盘），计划列明 `$env:TEMP` 下 `agent-standard-sync-baseline-<时间戳>-<随机后缀>.json` 完整路径、SHA-256、临时目录不可用时改走 `-BaselineJson` 的回退条件，并列入跨工作区写入与第 1 层删除【暂停点】；获批后一次性以 UTF-8 无 BOM 原子新建写入（位置在源仓与目标目录外），写前复核与写后验收每次读前核文件哈希、中途不改写。临时基线在 `verify` 通过（退出码 `0` 且 `syncAcceptancePassed=true`）且人工核查全部通过后删除；失败/中止在记录并汇报现场后默认同样删除（目标现场仍保留）。只非递归删这一个文件（删前核路径与对象身份一致且哈希未变，不扫目录）；若删前发现路径/身份不符或哈希已变、用户要求审计留存或删除失败，则不删除、保留并报完整路径。用户自有基线文件（如 `D:\review\approved.json`）永不自动删除；细则见同步 Skill 公共门控第 3 条「基线载体与临时文件生命周期」。旧格式缺少逐目标动作，须从可信的计划记录重新核实，不能直接沿用。
+
+`-BaselineJson` 与 `-BaselinePath` 互斥，仅限同一命令内的即时只读核验，在 PowerShell 内用单引号 here-string/变量经进程内 `& $tool` 传入完整基线原文（如 `& $tool -Command verify -Targets 'D:\projects\app-a' -BaselineJson $candidate -Json`），禁止跨轮凭摘要重拼基线替代获批快照。外层 Bash 等宿主如需传 `-BaselineJson` 可改用 `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand <脚本UTF-16LE的Base64>`（内部仍以单引号 here-string 赋值并以 `exit $LASTEXITCODE` 收尾；`#< CLIXML` 与 `<Objs>` 在 stderr，须保持 stdout/stderr 分离并直接解析纯 stdout、核退出码，切勿删 stdout 首行，亦勿用 `2>&1` 合并流以免 CLIXML 污染 JSON）；避免 `-File` 内联拼长 JSON 或管道 stdin 传 `powershell -Command -`（后者实测会吞引号、截断多行且出错时退出码仍可能为 `0`）。
 
 | 范围 | 目标与动作 |
 |---|---|
@@ -138,7 +140,7 @@ $candidate = @{
 
 基线版本必须为字符串 `"2.0"`，路径、模式、动作及摘要也必须是字符串。`sourceBaseline`、`targets`、`actions` 三个数组的每个元素都必须是单个 JSON 对象，合入时的 `customSectionSpec` 也必须是单个对象。JSON 同一对象内的键在解码后不得重复（忽略大小写），不同对象可有同名键。`requiredPaths`、`directories` 各自内部不能重复路径。两种基线输入均执行相同的结构检查，不合格返回 `baseline-invalid` 和退出码 2。
 
-每目标必填 `requiredPaths`，列出经复核仍生效的本目标引用。每条动作填 `relPath` 和 `action`。新增、覆盖、合入须有 `sourceRelPath`；覆盖、合入、保留与删除须有 `originalSha256`；`merge-custom` 还须有 `expectedSha256` 和 `customSectionSpec.sha256`，分别对应最终文件和紧随原样模板的整个后缀（含分隔换行）。计划另记原类型、恢复能力、链接指向和必要目录快照。脚本不证明用户已批准、写前未漂移、自然语言引用已全部提取或宿主已实际加载。
+每目标必填 `requiredPaths`，列出经复核仍生效的本目标引用。每条动作填 `relPath` 和 `action`。`add`/`overwrite`/`merge-custom` 须填 `sourceRelPath`（`keep`/`delete`/`link`/`unlink` 不填），按模式对照：`project` 等于 `relPath`（如 `AGENTS.md`）；`skill` 为 `skills/<目标主副本目录名>/<relPath>`（如 `skills/code-review-and-analysis/SKILL.md`，不能简写成 `SKILL.md`）；`host` 仅 `link`/`unlink`，无 `sourceRelPath`。`sourceRelPath` 须已列入 `sourceBaseline` 的 `relPath`，且 `sourceBaseline` 每项都须被动作引用（多余未引用项同样拒验）。非 `add` 的 `keep`/`overwrite`/`merge-custom`/`delete` 须有 `originalSha256`；`merge-custom` 还须有 `expectedSha256` 和 `customSectionSpec.sha256`，分别对应最终文件和紧随原样模板的整个后缀（含分隔换行）。上述校验失败时 `detail` 只给检查脚本行号，不直接显示内部原因（如 `mapping mismatch`）。计划另记原类型、恢复能力、链接指向和必要目录快照。脚本不证明用户已批准、写前未漂移、自然语言引用已全部提取或宿主已实际加载。
 
 #### 隔离回归
 
