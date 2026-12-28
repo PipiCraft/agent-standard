@@ -96,6 +96,17 @@ try {
     Assert-Verify 'no evidence' 2 $first $null
     Assert-Verify 'empty baseline' 2 $first @{}
     Assert-Verify 'matching target with comma and brackets' 0 $first $baseline
+    $baseline.sourceBaseline=@(,@($source))
+    Assert-Verify 'nested source array' 2 $first $baseline
+    $baseline.sourceBaseline=@($source)
+    $baseline.targets=@(,@($target))
+    Assert-Verify 'nested target array' 2 $first $baseline
+    $baseline.targets=@($target)
+    $target.actions=@(,@($copy))
+    Assert-Verify 'nested action array' 2 $first $baseline
+    $target.actions=@($copy,$false)
+    Assert-Verify 'mixed action types' 2 $first $baseline
+    $target.actions=@($copy)
     $validJson=ConvertTo-Json -InputObject $baseline -Depth 12 -Compress
     $escaped=$validJson.Replace('"action":"add"','"\u0061ction":"add"')
     $accepted=(& $entry -Command verify -Targets $first -BaselineJson $escaped -Json) | ConvertFrom-Json
@@ -176,6 +187,10 @@ try {
         expectedSha256=(Get-SampleDigest ($utf8.GetBytes($rootText+$suffix)));customSectionSpec=@{sha256=(Get-SampleDigest ($utf8.GetBytes($suffix)))}}
     $target.actions=@($merge)
     Assert-Verify 'custom prefix suffix and combined digest' 0 $first $baseline
+    $section=$merge.customSectionSpec
+    $merge.customSectionSpec=@($section)
+    Assert-Verify 'nested custom section array' 2 $first $baseline
+    $merge.customSectionSpec=$section
     $merge.customSectionSpec.sha256=$hash
     Assert-Verify 'wrong suffix hash' 1 $first $baseline
     $oversize=$suffix+('x'*1000)
@@ -204,10 +219,21 @@ try {
     Assert-Verify 'overlapping targets not accepted' 2 @($first,(Join-Path $first '.agent')) $baseline
     $overlap=Invoke-Sample probe @($first,(Join-Path $first '.agent'))
     Assert-Sample 'stop before overlapping probe' ($overlap.exitCode -eq 1 -and $overlap.targets.Count -eq 0)
+    $git=Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $expectedProbeExit=if ($git) { 0 } else { 2 }
     $jsonList=ConvertTo-Json -InputObject @($first,$second) -Compress
     $probeJson=(& $entry -Command probe -TargetsJson $jsonList -Json) | ConvertFrom-Json
-    Assert-Sample 'JSON target array' ($LASTEXITCODE -eq 0 -and $probeJson.targets.Count -eq 2 -and
+    Assert-Sample 'JSON target array' ($LASTEXITCODE -eq $expectedProbeExit -and $probeJson.exitCode -eq $expectedProbeExit -and $probeJson.targets.Count -eq 2 -and
         $first -in $probeJson.targets.target -and $second -in $probeJson.targets.target)
+    if (!$git) {
+        Assert-Sample 'no Git leaves recovery unknown' (@($probeJson.targets | Where-Object {
+            $_.status -eq 'incomplete' -and $_.gitRecovery.status -eq 'unknown'
+        }).Count -eq 2)
+    }
+    foreach ($badList in @(@{name='nested array';json="[$jsonList]"},@{name='null';json='[null]'})) {
+        $invalid=(& $entry -Command probe -TargetsJson $badList.json -Json) | ConvertFrom-Json
+        Assert-Sample "reject JSON target $($badList.name)" ($LASTEXITCODE -eq 3 -and $invalid.exitCode -eq 3)
+    }
     Assert-Sample 'absent shadow entries' ($probeJson.targets[1].entryFilesFound -notcontains '.claude/AGENTS.md')
     Add-SampleFile 'shadow\.claude\AGENTS.md' ''
     Add-SampleFile 'shadow\.grok\rules\sample.md' ''
@@ -238,6 +264,20 @@ try {
     # 只用合成目录调用真实比较函数，避免访问全局 Skill 目录。
     & {
         . $entry -Command schema -Json | Out-Null
+        foreach ($sample in @(
+            @{key='comment'; body='description: # TODO'; expected=''; review=$false}
+            @{key='empty'; body='description:'; expected=''; review=$false}
+            @{key='nested'; body="metadata:`n  description: child"; expected=''; review=$true}
+            @{key='duplicate'; body="description: first`ndescription: second"; expected='first'; review=$true}
+            @{key='collection'; body='description: [one]'; expected='[one]'; review=$true}
+            @{key='plain'; body='description: usable # comment'; expected='usable'; review=$false}
+            @{key='quoted'; body='description: "text # literal"'; expected='text # literal'; review=$false}
+            @{key='folded'; body="description: >-`n  first`n  second"; expected='first second'; review=$false}
+        )) {
+            $parsed=Parse-SkillFrontmatter @{text="---`nname: demo`n$($sample.body)`n---`nbody"}
+            Assert-Sample "frontmatter $($sample.key)" ($parsed.name -ceq 'demo' -and
+                [string]$parsed.description -ceq $sample.expected -and $parsed.needsReview -eq $sample.review)
+        }
         $left=Join-Path $lab 'left'
         $right=Join-Path $lab 'right'
         [void][IO.Directory]::CreateDirectory($left)
@@ -288,7 +328,15 @@ try {
     $skillPlan.actions=@($skillPlan.actions[0],$skillPlan.actions[1])
     $skillPlan.directories=@('temp','TEMP')
     Assert-Verify 'duplicate directories' 2 $skill $assets
-    $skillPlan.Remove('directories')
+    $skillPlan.directories=@('logo.png/empty')
+    $collision=Invoke-Sample verify $skill $assets
+    Assert-Sample 'file cannot parent empty directory' ($collision.mode -eq 'baseline-invalid' -and $collision.exitCode -eq 2)
+    $skillPlan.directories=@('assets/icons/empty')
+    Assert-Verify 'missing nested empty directory' 1 $skill $assets
+    [void][IO.Directory]::CreateDirectory((Join-Path $skill 'assets\icons\empty'))
+    Assert-Verify 'nested empty directory with implicit parents' 0 $skill $assets
+    $skillPlan.directories=@('assets/icons/empty','assets','assets/icons')
+    Assert-Verify 'explicit parents in any order' 0 $skill $assets
     [void][IO.Directory]::CreateDirectory($hostRoot)
     $linkAction=@{action='link';relPath='demo';linkExpectedTarget=$skill}
     $assets.targets+=@{canonicalPath=$hostRoot;mode='host';requiredPaths=@();actions=@($linkAction)}
@@ -330,8 +378,18 @@ try {
         Assert-Sample 'hardlink blocked' ($report.exitCode -eq 2 -and ($report.targets[0].manualCheck -join ' ') -match 'ntfs-hard-link-detected')
     }
 
-    $git=Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $gitSkipReason='Git not available'
     if ($git) {
+        # 独立探测 Git 能力，不能用被测 probe 的失败推断环境不支持。
+        $optionExit=& {
+            $ErrorActionPreference='Continue'
+            & $git.Source --no-lazy-fetch --version *> $null
+            $LASTEXITCODE
+        }
+        if ($optionExit -notin 0,129) { throw 'failed to check Git options' }
+        $gitSkipReason=if ($optionExit -eq 129) { 'Git lacks --no-lazy-fetch' }
+    }
+    if (!$gitSkipReason) {
         foreach ($key in 'GIT_DIR','GIT_INDEX_FILE','GIT_WORK_TREE','GIT_COMMON_DIR','GIT_OBJECT_DIRECTORY',
             'GIT_ALTERNATE_OBJECT_DIRECTORIES','GIT_CONFIG','GIT_CONFIG_COUNT','GIT_CONFIG_PARAMETERS','GIT_NAMESPACE') {
             if (Test-Path -LiteralPath "Env:$key") { throw 'external Git location override' }
@@ -372,6 +430,17 @@ try {
             $probe=Invoke-Sample probe $sub
             $item=$probe.targets[0].gitRecovery.items[0]
             Assert-Sample 'clean HEAD' ($probe.exitCode -eq 0 -and $item.status -eq 'recoverable' -and $item.reason -eq 'head-index-raw-match')
+            # 仅暂移合成仓库刚提交的松散对象，保留 HEAD、索引和工作区原样。
+            $oid=& $git.Source @gitOptions rev-parse HEAD:sub/.agent/local.md
+            if ($LASTEXITCODE -or $oid -notmatch '\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z') { throw 'invalid fixture blob' }
+            $blob=Join-Path $sampleRepo ('.git\objects\'+$oid.Substring(0,2)+'\'+$oid.Substring(2))
+            $savedBlob=Join-Path $lab 'fixture-blob'
+            [IO.File]::Move($blob,$savedBlob)
+            try {
+                $probe=Invoke-Sample probe $sub
+                $item=$probe.targets[0].gitRecovery.items[0]
+                Assert-Sample 'missing local blob' ($probe.exitCode -eq 2 -and $item.status -eq 'unknown' -and $item.reason -eq 'local-blob-unavailable')
+            } finally { [IO.File]::Move($savedBlob,$blob) }
             Add-SampleFile 'git-fixture\sub\.agent\local.md' ("untracked"+[char]13+[char]10)
             $probe=Invoke-Sample probe $sub
             Assert-Sample 'different raw newlines' ($probe.targets[0].gitRecovery.items[0].status -eq 'unknown' -and $probe.exitCode -eq 2)
@@ -386,8 +455,8 @@ try {
             foreach ($key in $saved.Keys) { [Environment]::SetEnvironmentVariable($key,$saved[$key]) }
         }
     } else {
-        Skip-Samples 'Git not available' @('ignored is not recoverable','parent git and untracked',
-            'staged without HEAD is not recoverable','clean HEAD','different raw newlines','unstaged content','staged content')
+        Skip-Samples $gitSkipReason @('ignored is not recoverable','parent git and untracked',
+            'staged without HEAD is not recoverable','clean HEAD','missing local blob','different raw newlines','unstaged content','staged content')
     }
 } catch {
     Write-Host "ABORT line=$($_.InvocationInfo.ScriptLineNumber) passed=$passed failed=$($failures.Count) skipped=$skipped remaining=not-run"

@@ -85,11 +85,13 @@
 - **只读维护脚本** [`scripts/agent-standard.ps1`](./scripts/agent-standard.ps1)（Windows PowerShell 5.1+ 零外部依赖，仅作机械核验工具，非 Agent 指令源）：
   - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command audit`：核验 `AGENTS.md` CRLF/LF 字节预算、Skill frontmatter 与 Antigravity 24,000 B 预加载正文上限、跨文件引用/稳定章节锚点及 15 份技术栈受控依赖一致性。
   - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command drift -Targets "D:\projects\app-a" -CheckGlobalSkills`：只读巡检目标项目与本机 `~/.agents/skills/` 漂移（严格 R2 安全读取前置：禁穿透未获准链接、识别 NTFS 硬链接与敏感文件，异常停读报 `incomplete`；个人路径仅由 CLI 传入，绝不写入仓库）。
-- **行为级评估套件** [`evals/cases.md`](./evals/cases.md)（顶部标注不可信对抗样本，仅用于人工/隔离环境对照验证 E01–E12 行为门槛，严禁分发到业务项目）。
+- **本地参考资料** `docs/harness-examples.md` 由本机维护，不随 Git 分发。缺失不影响自检，存在时只核对路径和文件身份，无法安全确认时返回 `incomplete`。
+- **Skill 元信息** 仅检查顶层 `name` 和 `description` 的简单标量，描述支持缩进的折叠或字面量块。空描述、只有行尾注释的描述不通过。重复字段、额外字段、嵌套结构及无法识别的格式转人工复核。此检查不保证完整 YAML 语法或宿主实际加载。
+- **行为级评估套件** [`evals/cases.md`](./evals/cases.md) 仅用于人工或隔离环境对照验证 E01–E13，包含 F 仓库与架构分析。各档位对 E04、E07、E08 的每个变体分别实测三次。样本不可信，严禁分发到业务项目。
 
 #### 脚本调用与结果判读
 
-在源仓根目录打开 PowerShell。单个目标用 `-Targets`，直接调用脚本时可传字符串数组。通过 `powershell -File` 批量调用时，用 `-TargetsJson` 传 JSON 数组，路径中的逗号不会被拆开。示例如下，路径请换成实际获准目标。
+在源仓根目录打开 PowerShell。单个目标用 `-Targets`，直接调用脚本时可传字符串数组。通过 `powershell -File` 批量调用时，用 `-TargetsJson` 传一维 JSON 字符串数组（拒绝嵌套数组和 `null` 元素），路径中的逗号不会被拆开。示例如下，路径请换成实际获准目标。
 
 ```powershell
 $tool = '.\scripts\agent-standard.ps1'
@@ -101,7 +103,7 @@ $targets = @('D:\projects\app-a','D:\projects\app-b')
 ```
 
 - **先核实读取范围。** 哈希也需要读取全部字节。确认来源、用途与对象身份后再传入目标和基线文件。脚本按名称拦截已知凭据、锁文件（包括 `packages.lock.json`）与可疑配置（如 `secrets.json`、`service-account.json`）。未命中不保证安全，无法判断时停读转人工，不通过改名绕过。合法的普通 JSON、脚本及二进制资源仍可按清单核验。
-- `probe` 提供 `evidences`、`recommendedStacks`、`manualCheck` 与逐文件 `gitRecovery.items`。候选命令仅供确认。`entryFilesFound` 只表明路径存在，包含 `.claude/AGENTS.md`、`.grok/rules/` 和旧 `.agent/rules/`。旧目录仍属非受管对象，保留异常提示。退出码为 0 也须核对 `manualCheck`。解释不清的版本、混合语言、跨项目引用和宿主实际入口要再核对。没有规则文件时没有可恢复性证据。Git 只在 HEAD、索引、原始文件一致时认定可恢复，换行转换、特殊工作树或权限不明等按未知处理。身份不明先停读，只有身份已知但恢复能力未知才按不可恢复处理。
+- `probe` 提供 `evidences`、`recommendedStacks`、`manualCheck` 与逐文件 `gitRecovery.items`。候选命令仅供确认。`entryFilesFound` 只表明路径存在，包含 `.claude/AGENTS.md`、`.grok/rules/` 和旧 `.agent/rules/`。旧目录仍属非受管对象，保留异常提示。退出码为 0 也须核对 `manualCheck`。解释不清的版本、混合语言、跨项目引用和宿主实际入口要再核对。没有规则文件时没有可恢复性证据。仅在 HEAD、索引、磁盘原始字节一致且本地 Git 文件对象可读时认定可恢复。探测禁用按需拉取和对象替换。Git 不支持 `--no-lazy-fetch`、对象缺失、换行转换或权限不明时按未知处理。身份不明先停读，只有身份已知但恢复能力未知才按不可恢复处理。
 - `drift` 对 Markdown 比较归一换行后的区分大小写正文，识别独立的“项目运行约定”后缀，其他资源按字节比较。源缺必需入口（项目 `AGENTS.md` 或主副本对应源 `SKILL.md`）或无有效比较项时不得报 `clean`。源完整而目标缺入口属于漂移。仅部署根协议时缺少可选增量目录不算漂移。没有历史分发清单时不能确定哪些增量本应存在。全局巡检比较主副本，不能证明宿主入口或实际加载。
 - 退出码 `0` 表示该命令已覆盖的检查未见异常，`1` 表示失败、重叠或漂移，`2` 表示证据缺失、范围不符或无法安全核实，`3` 表示参数或运行异常。逐项看 JSON 中的证据与未决项。任何非零、范围不全、空结果都不能当作验收通过。
 
@@ -131,10 +133,10 @@ $candidate = @{
 | 范围 | 目标与动作 |
 |---|---|
 | project | 根协议与受管的 `.agent/` 文件逐项列出，源路径同目标相对路径。根协议须为新增、覆盖或合入。仅为获批文件创建必要父目录，仅分发根协议无需创建空目录。 |
-| skill | 目标为具体主副本目录，`skills/<name>/` 对应目录根，入口为 `SKILL.md`。脚本和资源逐文件按字节校验，另用 `directories` 列需保留的空目录。不支持的类型报未完成。 |
+| skill | 目标为具体主副本目录，`skills/<name>/` 对应目录根，入口为 `SKILL.md`。脚本和资源逐文件按字节校验，另用 `directories` 列需保留的空目录，父目录自动补齐。不支持的类型报未完成。 |
 | host | 目标为宿主 skills 目录，只列选定的同名链接。`link` 的 `linkExpectedTarget` 必须指向同批主副本绝对路径；`unlink` 验最终空缺。替换链接按最终动作列一次，原指向与拆除过程另留写前证据。 |
 
-基线版本必须为字符串 `"2.0"`，路径、模式、动作及摘要也必须是字符串。JSON 同一对象内的键在解码后不得重复（忽略大小写），不同对象可有同名键。`requiredPaths`、`directories` 各自内部不能重复路径。两种基线输入均执行相同的结构检查，不合格返回 `baseline-invalid` 和退出码 2。
+基线版本必须为字符串 `"2.0"`，路径、模式、动作及摘要也必须是字符串。`sourceBaseline`、`targets`、`actions` 三个数组的每个元素都必须是单个 JSON 对象，合入时的 `customSectionSpec` 也必须是单个对象。JSON 同一对象内的键在解码后不得重复（忽略大小写），不同对象可有同名键。`requiredPaths`、`directories` 各自内部不能重复路径。两种基线输入均执行相同的结构检查，不合格返回 `baseline-invalid` 和退出码 2。
 
 每目标必填 `requiredPaths`，列出经复核仍生效的本目标引用。每条动作填 `relPath` 和 `action`。新增、覆盖、合入须有 `sourceRelPath`；覆盖、合入、保留与删除须有 `originalSha256`；`merge-custom` 还须有 `expectedSha256` 和 `customSectionSpec.sha256`，分别对应最终文件和紧随原样模板的整个后缀（含分隔换行）。计划另记原类型、恢复能力、链接指向和必要目录快照。脚本不证明用户已批准、写前未漂移、自然语言引用已全部提取或宿主已实际加载。
 

@@ -425,6 +425,7 @@ function Parse-SkillFrontmatter {
     if (-not $match.Success) {
         return [ordered]@{
             hasFrontmatter = $false
+            needsReview    = $false
             name           = $null
             description    = $null
             fmBytesRaw     = 0
@@ -440,17 +441,33 @@ function Parse-SkillFrontmatter {
 
     $name = $null
     $description = $null
-    $fmLines = ($fmInner -replace "`r`n", "`n") -split "`n"
+    $needsReview = $false
+    $seen = @{}
+    $fmLines = $fmInner -split '\r?\n'
     for ($i = 0; $i -lt $fmLines.Count; $i++) {
         $line = $fmLines[$i]
-        if ($line -match '^\s*name\s*:\s*(.+?)\s*$') {
-            $name = $Matches[1].Trim().Trim('"', "'")
-        } elseif ($line -match '^\s*description\s*:\s*(.*)$') {
+        if ($line -match '^\s*(#|$)') { continue }
+        # 仅解析仓内使用的顶层标量，复杂 YAML 留给人工核验。
+        if ($line -cnotmatch '^(name|description) *:(?: +(.*)|$)') {
+            $needsReview = $true
+            continue
+        }
+        $field = $Matches[1]
+        if ($seen.ContainsKey($field)) { $needsReview = $true; continue }
+        $seen[$field] = $true
+        $val = ([string]$Matches[2]).Trim()
+        if ($val.StartsWith('#')) { $val = '' }
+        if ($val -cmatch '^"([^"\\]*)"(?: +#.*)?$' -or $val -cmatch "^'([^']*)'(?: +#.*)?$") {
             $val = $Matches[1].Trim()
-            if ($val -in @('>', '>-', '|', '|-', '>+', '|+')) {
+        } else {
+            $val = ($val -replace '\s+#.*$', '').Trim()
+            if ($field -eq 'description' -and $val -in @('>', '>-', '|', '|-', '>+', '|+')) {
                 $descParts = New-Object System.Collections.Generic.List[string]
+                $indent = 0
                 for ($j = $i + 1; $j -lt $fmLines.Count; $j++) {
-                    if ($fmLines[$j] -match '^\s+\S') {
+                    if ($fmLines[$j] -match '^( +)\S') {
+                        if (!$indent) { $indent = $Matches[1].Length }
+                        if ($Matches[1].Length -lt $indent) { $needsReview = $true }
                         $descParts.Add($fmLines[$j].Trim())
                         $i = $j
                     } elseif ($fmLines[$j] -match '^\s*$') {
@@ -459,11 +476,12 @@ function Parse-SkillFrontmatter {
                         break
                     }
                 }
-                $description = ($descParts -join ' ').Trim()
-            } else {
-                $description = $val.Trim('"', "'")
+                $val = ($descParts -join ' ').Trim()
+            } elseif ($val -match '^(?:null|~|true|false)$|^[\[\]{}!&*|>''"%@]|^[-?:](?:\s|$)|:(?:\s|$)') {
+                $needsReview = $true
             }
         }
+        if ($field -eq 'name') { $name = $val } else { $description = $val }
     }
 
     $bodyLf = $bodyText -replace "`r`n", "`n"
@@ -471,6 +489,7 @@ function Parse-SkillFrontmatter {
 
     return [ordered]@{
         hasFrontmatter = $true
+        needsReview    = $needsReview
         name           = $name
         description    = $description
         fmBytesRaw     = $Script:Utf8NoBom.GetByteCount($fmFull)
@@ -546,6 +565,7 @@ function Get-BaselineSchemaContract {
             'keep/overwrite/merge-custom/delete 均需 originalSha256。link 需 linkExpectedTarget（同批主副本绝对路径），unlink 最终为空。'
             '每个目标必须列 requiredPaths（允许空）。仅 skill 可用 directories 列额外保留的空目录。各列表内路径不重复，每个源至少使用一次。'
             '版本、路径、模式、动作和摘要须为字符串。对象键不得重复（解码后忽略大小写）。'
+            'sourceBaseline、targets、actions 的元素及合入时的 customSectionSpec 须为单个对象，不可嵌套数组。'
             '仅校验所给基线的最终状态。计划批准、替换前原类型/指向/可恢复性和写前复核证据需另存，不能反推。'
         )
     }
@@ -639,7 +659,9 @@ function Invoke-Audit {
             elseif ($fm.name -cne $sub.Name) { $fmErrors.Add("name('$($fm.name)') 与目录名('$($sub.Name)') 不一致") }
             if ([string]::IsNullOrWhiteSpace($fm.description)) { $fmErrors.Add('description 为空') }
 
-            if ($fmErrors.Count -eq 0) {
+            if ($fm.needsReview) {
+                Add-Check 'skill-frontmatter' $relSkill 'incomplete' '字段重复或格式超出顶层标量检查范围，请人工复核'
+            } elseif ($fmErrors.Count -eq 0) {
                 Add-Check -Category 'skill-frontmatter' -Name $relSkill -Status 'pass' -Detail "name='$($fm.name)' 一致，description 非空"
             } else {
                 Add-Check -Category 'skill-frontmatter' -Name $relSkill -Status 'fail' -Detail ($fmErrors -join '; ')
@@ -794,10 +816,14 @@ function Invoke-Audit {
     foreach ($must in @('skills\code-review-and-analysis\SKILL.md','.agents\skills\sync-agent-standard\SKILL.md',
         'skills\code-review-and-analysis\references\code-review.md','skills\code-review-and-analysis\references\issue-analysis.md',
         'skills\code-review-and-analysis\references\codebase-analysis.md',
-        'scripts\agent-standard.ps1','evals\cases.md','docs\harness-examples.md')) {
+        'scripts\agent-standard.ps1','evals\cases.md')) {
         if (-not (Inspect-SafeFileSystemNode (Join-Path $Script:RepoRoot $must)).safeToRead) {
             Add-Check 'references' $must 'incomplete' '必需文件缺失或无法安全核查'
         }
+    }
+    $localExample = Inspect-SafeFileSystemNode (Join-Path $Script:RepoRoot 'docs\harness-examples.md')
+    if ($localExample.status -ne 'missing' -and !$localExample.safeToRead) {
+        Add-Check 'references' 'docs/harness-examples.md' 'incomplete' $localExample.reason
     }
     $readmePath = Join-Path $Script:RepoRoot 'README.md'
     if ((Inspect-SafeFileSystemNode $readmePath).safeToRead) {
@@ -1119,7 +1145,7 @@ function Get-Overlaps([string[]]$Paths) {
 
 function Get-GitRecoveryClassification {
     param([string]$TargetRoot,[hashtable]$Inventory)
-    # 只核对被检查文件的 HEAD、索引和原始字节。不刷新索引，不运行 status、clean 过滤器或 fsmonitor。
+    # 仅核本地对象，不隐式拉取缺失对象，不刷新索引或运行过滤器、fsmonitor。
     $git=Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $unknown=@{status='unknown';reason='git-or-identity-unverified';items=@()}
     if (!$git -or $Inventory.issues.Count -or !$Inventory.files.Count) { return $unknown }
@@ -1134,7 +1160,7 @@ function Get-GitRecoveryClassification {
     $prev=$ErrorActionPreference
     try {
         $ErrorActionPreference='Continue'
-        $argsGit=@('--no-optional-locks','--literal-pathspecs','-c','core.fsmonitor=false','-C',$TargetRoot)
+        $argsGit=@('--no-lazy-fetch','--no-replace-objects','--no-optional-locks','--literal-pathspecs','-c','core.fsmonitor=false','-C',$TargetRoot)
         $valid=$false
         if ($repo -and $repo.Length -gt 3) {
             $actual=& $git.Source @argsGit rev-parse --show-toplevel 2>$null
@@ -1157,7 +1183,11 @@ function Get-GitRecoveryClassification {
                         } else {
                             $disk=& $git.Source @argsGit hash-object --no-filters -- $rel 2>$null
                             if ($LASTEXITCODE -eq 0 -and $disk -eq $oid) {
-                                $status='recoverable'; $reason='head-index-raw-match'
+                                # 树和索引只保存对象 ID。确认对应 blob 在本地可读，丢弃正文。
+                                & $git.Source @argsGit cat-file blob $oid 2>$null >$null
+                                if ($LASTEXITCODE -eq 0) {
+                                    $status='recoverable'; $reason='head-index-raw-match'
+                                } else { $reason='local-blob-unavailable' }
                             } else { $reason='local-change-or-byte-conversion' }
                         }
                     }
@@ -1387,6 +1417,7 @@ function Get-VerificationPlan($Baseline) {
     $sources=@{}
     $used=@{}
     foreach ($src in $Baseline.sourceBaseline) {
+        if ($src -isnot [System.Management.Automation.PSCustomObject]) { throw 'expected source object' }
         $rel=Get-RelativeName $src.relPath
         Assert-Digest $src.sha256
         if ($sources.ContainsKey($rel) -or ($src.rawBytes -isnot [long] -and $src.rawBytes -isnot [int]) -or $src.rawBytes -lt 0) { throw 'invalid source' }
@@ -1394,6 +1425,7 @@ function Get-VerificationPlan($Baseline) {
     }
     $plan=@{}
     foreach ($spec in $Baseline.targets) {
+        if ($spec -isnot [System.Management.Automation.PSCustomObject]) { throw 'expected target object' }
         if ($spec.canonicalPath -isnot [string] -or $spec.mode -isnot [string]) { throw 'invalid target fields' }
         $path=Get-LocalPath $spec.canonicalPath
         if ($path -ne $spec.canonicalPath -or !$requested.ContainsKey($path) -or $plan.ContainsKey($path)) { throw 'target mismatch' }
@@ -1414,6 +1446,7 @@ function Get-VerificationPlan($Baseline) {
             }
         }
         foreach ($action in $spec.actions) {
+            if ($action -isnot [System.Management.Automation.PSCustomObject]) { throw 'expected action object' }
             $rel=Get-RelativeName $action.relPath
             if ($actions.ContainsKey($rel) -or $directories.ContainsKey($rel)) { throw 'duplicate action' }
             $op=$action.action
@@ -1432,19 +1465,22 @@ function Get-VerificationPlan($Baseline) {
                     $used[$from]=$true
                 }
                 if ($op -eq 'merge-custom') {
+                    if ($action.customSectionSpec -isnot [System.Management.Automation.PSCustomObject]) { throw 'expected custom section object' }
                     if ($rel -cne 'AGENTS.md' -or $spec.mode -ne 'project') { throw 'invalid merge' }
                     Assert-Digest $action.expectedSha256
                     Assert-Digest $action.customSectionSpec.sha256
                 }
             }
             $actions[$rel]=$action
-            if ($op -notin 'delete','unlink') {
-                $parent=$rel
-                while ($parent.Contains('/')) {
-                    $parent=$parent.Substring(0,$parent.LastIndexOf('/'))
-                    if ($actions.ContainsKey($parent)) { throw 'file-directory collision' }
-                    $directories[$parent]=$true
-                }
+        }
+        # 先检查显式清单，再统一补齐空目录及保留文件的祖先，避免依赖声明顺序。
+        foreach ($rel in (@($directories.Keys)+@($actions.Keys))) {
+            if ($actions.ContainsKey($rel) -and $actions[$rel].action -in 'delete','unlink') { continue }
+            $parent=$rel
+            while ($parent.Contains('/')) {
+                $parent=$parent.Substring(0,$parent.LastIndexOf('/'))
+                if ($actions.ContainsKey($parent)) { throw 'file-directory collision' }
+                $directories[$parent]=$true
             }
         }
         $references=@{}
@@ -1581,8 +1617,10 @@ function Invoke-Verify {
 try {
     if ($TargetsJson) {
         if ($Targets.Count -or $TargetsJson.TrimStart()[0] -ne '[') { throw 'use one target list' }
-        # 5.1 的 ConvertFrom-Json 将数组作为单个管道对象返回。
-        $parsedTargets=ConvertFrom-Json -InputObject $TargetsJson
+        # 5.1 默认保留数组，7 需禁止管道展开，否则单个嵌套数组或 null 会丢失层级。
+        $jsonOptions=@{}
+        if ($PSVersionTable.PSVersion.Major -ge 7) { $jsonOptions.NoEnumerate=$true }
+        $parsedTargets=ConvertFrom-Json -InputObject $TargetsJson @jsonOptions
         foreach ($targetPath in $parsedTargets) {
             if ($targetPath -isnot [string]) { throw 'expected a JSON array of paths' }
         }
