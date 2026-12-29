@@ -4,7 +4,7 @@
 
 ## 版本边界、空安全与资源管理
 
-- `[正确性]` 严格遵守项目声明的目标 JDK 版本（如 JDK 8 / 11 / 17 / 21 / 25），严禁使用高于目标版本的语言特性或标准库 API（如在 JDK 8 中使用 `var`、`record`、文本块、模式匹配或 `List.of`）；Spring Boot 2（`javax.*`）与 Spring Boot 3+（`jakarta.*`）严格沿用项目既有 Java EE/Jakarta EE 命名空间（不误改 Java SE 的 `javax.sql` 等包），Spring Boot 4+ 默认采用 Jackson 3（主要包名迁至 `tools.jackson.*`，`jackson-annotations` 例外），不随意与 Jackson 2（`com.fasterxml.jackson.*`）混用（渐进迁移项目沿用既有显式配置的兼容桥接除外，同一模型/链路内不混用）。
+- `[正确性]` 严格遵守项目声明的目标 JDK 版本（如 JDK 8 / 11 / 17 / 21 / 25），严禁使用高于目标版本的语言特性或标准库 API（如在 JDK 8 中使用 `var`、`record`、文本块、模式匹配或 `List.of`）；Spring Boot 2（`javax.*`）与 Spring Boot 3+（`jakarta.*`）严格沿用项目既有 Java EE/Jakarta EE 命名空间（不误改 Java SE 的 `javax.sql` 等包）；Jackson 2 为 `com.fasterxml.jackson.*`、Jackson 3 主要迁至 `tools.jackson.*`（`jackson-annotations` 除外），按实际依赖与既有兼容桥接选用，同一链路不混用。
 - `[默认偏好]` 在目标 JDK、框架及不破坏可变性、空值与映射契约的前提下，按需采用集合工厂、`record`、文本块或 `switch` 表达式等简洁现代写法；简单遍历不强行改写为复杂 Stream 链。
 - `[默认偏好]` 代码格式与命名优先遵循目标文件生效配置（如格式化/Lint/`.editorconfig`），未覆盖处沿用同类源码稳定风格；均无约定时采用 4 空格缩进，类/接口/枚举用 `PascalCase`，方法与变量用 `camelCase`，常量用 `UPPER_SNAKE_CASE`，避免通配导入（`import ...*`），按逻辑分段空行。
 - `[正确性]` 不因命名或格式统一擅自改动接口字段、外部契约与既有公开名称。
@@ -20,7 +20,7 @@
   - 注意代理模式下同类内部方法自调用会绕过代理导致事务/缓存/异步注解失效；
   - 明确异常回滚范围（默认仅回滚 `RuntimeException` 与 `Error`，涉及受检异常按业务回滚语义显式声明具体异常类型，确需统一回滚时再声明 `rollbackFor = Exception.class`）；
   - 事务内严禁调用外部 HTTP/RPC 或长耗时 I/O，缩小事务粒度防连接池耗尽与死锁。
-- `[正确性]` 区分平台线程池与虚拟线程，所有异步任务（`CompletableFuture`、`@Async`、平台线程池及虚拟线程执行器）均须可靠处理异常传播（避免丢弃 `Future` 吞错）：平台线程池显式配置核心/最大线程数与有界队列，避免使用无界队列/线程的 `Executors.newFixedThreadPool`/`newCachedThreadPool`，使用平台线程池执行异步任务须显式指定有界执行器，禁止在默认 `ForkJoinPool.commonPool()`（含 `parallelStream`）中执行阻塞 I/O；JDK 21+ 虚拟线程遵循“按任务创建、不池化”原则（不套用固定线程池上限），涉及数据库连接或下游容量等有限资源时以信号量/限流控制实际并发，并注意重型 `ThreadLocal` 开销及 JDK 21–23 中 `synchronized` 阻塞 I/O 的 pinning 风险。
+- `[正确性]` 区分平台线程池与虚拟线程，所有异步任务（`CompletableFuture`、`@Async`、平台线程池及虚拟线程执行器）均须可靠处理异常传播（避免丢弃 `Future` 吞错）：平台线程池显式配置核心/最大线程数与有界队列，避免使用无界队列/线程的 `Executors.newFixedThreadPool`/`newCachedThreadPool`，使用平台线程池执行异步任务须显式指定有界执行器，禁止在默认 `ForkJoinPool.commonPool()`（含 `parallelStream`）中执行阻塞 I/O；JDK 21+ 虚拟线程遵循“按任务创建、不池化”原则（不套用固定线程池上限），涉及数据库连接或下游容量等有限资源时以信号量/限流控制实际并发，并注意重型 `ThreadLocal` 开销及 JDK 21–23 中 `synchronized` 阻塞 I/O 的 pinning。
 
 ## 安全边界
 

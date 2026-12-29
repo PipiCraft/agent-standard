@@ -4,8 +4,7 @@
 
 ## 版本、配置与兼容边界
 
-- `[正确性]` 严格遵守目标子项目 `tsconfig.json`、TS 版本、语法转译、模板编译与目标运行时标准库 API 限制（含 `strict` 相关选项、`isolatedModules`、`verbatimModuleSyntax`、仅类型擦除/`erasableSyntaxOnly` 等），不因编译通过假定目标端具备对应运行时能力；不擅自升级 TS、修改 `tsconfig` 或将纯 JS 模块迁移为 TS。
-- `[正确性]` TypeScript 6.0+ 默认开启 `strict`、`types` 默认为空（需在 `tsconfig` 显式声明所需 `@types/*`）并废弃 `ES5` 目标（需兼容核对），按目标项目实际 TS 版本核对，不擅自改配置。
+- `[正确性]` 严格遵守目标子项目 `tsconfig.json`、TS 版本、语法转译、模板编译与目标运行时标准库 API 限制（含 `strict` 相关选项、`isolatedModules`、`verbatimModuleSyntax`、仅类型擦除/`erasableSyntaxOnly` 等），注意 TS 6+ `types` 默认为空等默认值变化（以生效 `tsconfig` 为准），不因编译通过假定目标端具备对应运行时能力；不擅自升级 TS、修改 `tsconfig` 或将纯 JS 模块迁移为 TS。
 - `[正确性]` 沿用目标模块既有文件后缀（`.ts`/`.tsx`/`.mts`/`.cts`）与模块规范（ESM / CommonJS）；保持必要的模块副作用、初始化及样式导入顺序，不为导入排序改变运行行为。
 
 ## 代码格式、命名与类型组织
@@ -52,7 +51,3 @@
 - `[正确性]` 布尔、数值与字符串转换须符合业务契约：不误用 `Boolean('false')`/`Boolean('0')` 解析业务标志、`Number('')`/`Number(null)` 将空值变成 `0` 或 `String(null)` 产生 `"null"`；数值转换后按需用 `Number.isNaN`/`Number.isFinite` 及范围规则校验；标识符与长整型按契约保持精度、表示形式及前导零，不擅自数值化或做有损转换；数组判断区分存在、数组类型与非空。
 - `[默认偏好]` 异步流程优先采用清晰的 `async/await` 或项目既有 Promise 写法，独立任务按并发需求与失败策略选用 `Promise.all` / `Promise.allSettled`。
 - `[正确性]` 保持操作顺序、并发边界与错误传播语义：禁止用 `forEach(async ...)` 假定外层已等待，不遗漏需等待或处理的异步结果、不静默吞错、不擅自将串行写操作并行化或对大批量任务无界并发。
-
-## 验证衔接
-
-- 验证按 `AGENTS.md` 第7章执行，优先运行项目既有类型检查（如 `tsc --noEmit` / `vue-tsc --noEmit`）与 lint，不擅自装包或改 `tsconfig`。

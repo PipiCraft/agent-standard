@@ -93,7 +93,8 @@ try {
     $actualChecks=@($audit.checks | Where-Object { $_.status -eq 'pass' } | ForEach-Object { $_.category+':'+$_.name })
     Assert-Sample 'audit budgets and stack matrix' ($audit.exitCode -eq 0 -and !@($expectedChecks | Where-Object { $_ -notin $actualChecks }).Count)
     Assert-Sample 'schema version' ((Invoke-Sample schema @()).schema.schemaVersion -eq '2.0')
-    Assert-Verify 'no evidence' 2 $first $null
+    $noEvidence=Invoke-Sample verify $first $null
+    Assert-Sample 'no evidence' ($noEvidence.exitCode -eq 2 -and $noEvidence.mode -eq 'baseline-missing' -and !$noEvidence.syncAcceptancePassed)
     Assert-Verify 'empty baseline' 2 $first @{}
     Assert-Verify 'matching target with comma and brackets' 0 $first $baseline
     $baseline.sourceBaseline=@(,@($source))
@@ -114,8 +115,25 @@ try {
     $conflict=$validJson.Replace('"action":"add"','"action":"delete","action":"add"')
     foreach ($badJson in @($conflict,$conflict.Replace('"action":"delete"','"\u0041ction":"delete"'))) {
         $rejected=(& $entry -Command verify -Targets $first -BaselineJson $badJson -Json) | ConvertFrom-Json
-        Assert-Sample "reject duplicate nested key (escaped=$($badJson.Contains('\u0041')))" ($LASTEXITCODE -eq 2 -and $rejected.mode -eq 'baseline-invalid' -and !$rejected.syncAcceptancePassed)
+        Assert-Sample "reject duplicate nested key (escaped=$($badJson.Contains('\u0041')))" ($LASTEXITCODE -eq 2 -and $rejected.mode -eq 'baseline-invalid' -and !$rejected.syncAcceptancePassed -and $rejected.detail -match 'duplicate JSON key')
     }
+    $malformed='{"schemaVersion":"2.0","marker":"SECRET_FRAG_999", bad}'
+    $malformedOut=& $entry -Command verify -Targets $first -BaselineJson $malformed -Json
+    $malformedExit=$LASTEXITCODE
+    $malformedReport=($malformedOut -join "`n") | ConvertFrom-Json
+    Assert-Sample 'malformed JSON does not echo input fragment' ($malformedExit -eq 2 -and $malformedReport.mode -eq 'baseline-invalid' -and (($malformedOut -join "`n") -notlike '*SECRET_FRAG_999*'))
+    $keepNoHash=[ordered]@{action='keep';relPath='.agent/local.md'}
+    $missingFieldBaseline=@{schemaVersion='2.0';sourceRoot=$repo;sourceBaseline=@($source);targets=@(@{canonicalPath=$first;mode='project';actions=@($copy,$keepNoHash);requiredPaths=@()})}
+    $strictOut=& $entry -Command verify -Targets $first -BaselineJson (ConvertTo-Json -InputObject $missingFieldBaseline -Depth 12 -Compress) -Json
+    $strictExit=$LASTEXITCODE
+    $strictReport=($strictOut -join "`n") | ConvertFrom-Json
+    Assert-Sample 'missing required field falls back to generic error' ($strictExit -eq 2 -and $strictReport.mode -eq 'baseline-invalid' -and !$strictReport.syncAcceptancePassed -and $strictReport.detail -notlike '*originalSha256*' -and $strictReport.detail -notlike '*PropertyNotFound*')
+    $mappingBad=ConvertTo-Json -InputObject @{schemaVersion='2.0';sourceRoot=$repo;sourceBaseline=@(@{relPath='.agent/frontend-developer.md';rawBytes=1;sha256=('0'*64)});targets=@(@{canonicalPath=$first;mode='project';actions=@(@{action='add';relPath='AGENTS.md';sourceRelPath='.agent/frontend-developer.md'});requiredPaths=@()})} -Depth 12 -Compress
+    $mappingReport=(& $entry -Command verify -Targets $first -BaselineJson $mappingBad -Json) | ConvertFrom-Json
+    Assert-Sample 'mapping mismatch reason is surfaced' ($LASTEXITCODE -eq 2 -and $mappingReport.mode -eq 'baseline-invalid' -and $mappingReport.detail -like '*mapping mismatch*')
+    $targetWithLegacy=@{canonicalPath=$first;mode='project';actions=@($copy);requiredPaths=@();explicitDeletes=@('old.md')}
+    $legacyMixed=@{schemaVersion='2.0';sourceRoot=$repo;sourceBaseline=@($source);targets=@($targetWithLegacy)}
+    Assert-Verify 'v2 baseline with legacy target field rejected' 2 $first $legacyMixed
     foreach ($badName in 'duplicate.json','packages.lock.json','secrets.json','service-account.json') {
         $body=if ($badName -eq 'duplicate.json') { $conflict } else { $validJson }
         Add-SampleFile $badName $body
@@ -264,6 +282,26 @@ try {
     # 只用合成目录调用真实比较函数，避免访问全局 Skill 目录。
     & {
         . $entry -Command schema -Json | Out-Null
+        $tableSample=@'
+| 项目 | 组合 |
+|---|---|
+| 其它 | `node` |
+
+### 技术栈识别与组合参考
+| 项目类型 | 推荐组合 | 说明 |
+|---|---|---|
+| Vue 3 | `frontend` + `vue3` + `js` | 示例 |
+| Node.js | `backend` + `node` | 示例 |
+
+### 跨工具加载与兼容
+| 项目 | 组合 |
+|---|---|
+| 其它 | `react` |
+'@
+        $tableRows=@(Get-StackTableRows $tableSample)
+        $dataCells=@($tableRows | ForEach-Object { $_.Split('|')[2] } | Where-Object { $_ -notmatch '^\s*-+\s*$' -and $_.Trim() -cne '推荐组合' })
+        Assert-Sample 'stack table scope ignores other tables' ($dataCells.Count -eq 2 -and ($dataCells -join ' ') -like '*vue3*' -and ($dataCells -join ' ') -like '*node*' -and ($dataCells -join ' ') -notlike '*react*')
+        Assert-Sample 'stack table missing section returns empty' (@(Get-StackTableRows "| a | b |`n|---|---|`n| 其它 | ``x`` |").Count -eq 0)
         foreach ($sample in @(
             @{key='comment'; body='description: # TODO'; expected=''; review=$false}
             @{key='empty'; body='description:'; expected=''; review=$false}

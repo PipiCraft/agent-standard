@@ -28,7 +28,3 @@
 ## 安全边界
 
 - `[安全]` 禁止将未经筛选的不可信对象直接 `{...untrustedProps}` 展开到原生 DOM 元素（防注入 `dangerouslySetInnerHTML`、非法 `href`/`src` 或事件处理器），动态 `href`/`src` 与原始 HTML 渲染严格遵守 `.agent/frontend-developer.md` `[安全]` 条款。
-
-## 验证衔接
-
-- 验证按 `AGENTS.md` 第7章执行；涉及 TS/JSX 时优先运行项目既有类型检查与 lint（如 `tsc --noEmit`），不擅自装包或改 `tsconfig`。

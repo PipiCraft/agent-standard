@@ -35,11 +35,10 @@
 
 日常工作以主流模型中高档的理解与自主判断能力为设计基准，低档用于检验规则可理解性和安全下限。各宿主共用授权与安全标准。模型可以选择等价实现、复用有效证据、连续完成计划内的必要收尾。涉及业务结果、公共契约、范围或风险差异时按根协议处理。
 
-- **讨论态 / 执行态**（`AGENTS.md` 一）：有副作用操作属执行态；无副作用只读操作及符合第7章第①类（非严格只读可含第②类）的计划前诊断/基线核验免授权（严格只读仅限第①类；不含第6章受限凭据读取或外部拉取），边界不明先确认。
-- **决策解耦与 `T3 → T1 → T2` 分级**（`AGENTS.md` 二、§3.2、§3.2.1）：意图（A/B/C/D/E/F）、分级（T1/T2/T3）、四类 S 安全门控（禁止 / 事先确认 / 第1层【暂停点】 / 第2层五要素二次确认）与确认事件（择向、计划批准、风险确认、二次确认、宿主权限批准互不替代）严格解耦；判级按 `T3 → T1 → T2` 高档优先。T1 轻量直改仅限同一模块、同一职责、目标与改法明确、≤ 2 个既有普通文件（可附 ≤ 1 个直接对应既有测试的指定断言）、渐进式检索闭合影响面（改私有实现但改变导出/消费方语义亦禁 T1，影响收费与退款等多调用方则归 T3）、Git 已跟踪且无非本次未提交改动且未命中安全/规则/混合请求等排除项的写任务，仍加载适用 `.agent/`；所有只读审查/排错/判伪/择向/仓库与架构分析最低从 T2 起步。
-- **方案择向（单一权威）**（`AGENTS.md` §3.2）：由根协议统一定义触发条件（未指定做法有实质差异，或已指定做法存在 `[安全]`/`[正确性]` 缺陷、显著影响公共契约、双数据源、同源 2 处+已漂移/改后等价或已有共享能力可替重型绕路）；只涉及结果、兼容、安全、成本和授权范围等价的实现细节时，按现状自主选择。
-- **透明报档与分层汇报**（`AGENTS.md` 计划格式与分层汇报）：开始一句标 `[T1/T2/T3｜依据]`（支持升级报档如 `[T1→T3｜...]`，纯概念问答免报）；T1 常规交付 1–3 句，T2/T3 按风险展开；失败、未验证、风险与需确认项无论哪档绝不截断。
-- **智能授权、错误熔断与组合验证证据**（`AGENTS.md` §3.4、§3.5、第7章）：区分澄清回答、参数指令与计划外新要求；局部自修限同轮 1 次，已发生未授权修改按 §3.7 立即停手且严禁擅自回滚；第7章采用 `Trace + Static + Run` 三类可组合证据并明确 7 类反假通过（仅实际运行覆盖到的行为可报运行通过，未覆盖分支明确标仅静态追踪、运行时未验证）；获批 `push` 前先只读核对远端/分支/待推范围。
+- **分级与确认解耦**（`AGENTS.md` 一、§3.2–§3.5）：讨论态与执行态按副作用划分，任务按 `T3 → T1 → T2` 高档优先判级（只读审查最低 T2；T1 轻量直改条件与排除项见 §3.2.1）；择向、计划批准、风险确认与高危二次确认互不替代，局部自修限同轮 1 次。
+- **择向与安全边界**（`AGENTS.md` §3.2、第6章）：方案择向触发条件以 §3.2 为唯一权威；第6章四类 S 门控（禁止 / 事先确认 / 第1层【暂停点】 / 第2层五要素二次确认）独立于分级，绝不豁免。
+- **验证与汇报**（`AGENTS.md` 分层汇报、第7章）：开始一句标暂定/最终档位与依据，失败、未验证、风险与需确认项必报；验证采用 `Trace + Static + Run` 组合证据与 7 类反假通过约束，未覆盖分支明标运行时未验证。
+- **三级标签**（`AGENTS.md` 二·4）：`.agent/` 基线与增量使用 `[安全]` / `[正确性]` / `[默认偏好]` 三级标签区分约束强度，优先级与冲突规则以根协议为准。
 
 ## 如何使用
 
@@ -49,45 +48,33 @@
 
 ### 通过内置 Skill 分发与同步
 
-本仓库内置项目级技能 [`.agents/skills/sync-agent-standard/SKILL.md`](./.agents/skills/sync-agent-standard/SKILL.md)（技能名：`sync-agent-standard`），用于以本仓库为单一权威源，将 `AGENTS.md`、领域角色基线与匹配的技术栈增量按需分配或覆盖更新到一个或多个目标项目。该目录与向下游分发的 `.agent/` 模板目录物理隔离，不会被误复制到业务项目中。
+使用项目级 [sync-agent-standard](./.agents/skills/sync-agent-standard/SKILL.md) 同步项目规则或全局 Skill：
 
-- **使用方式**：以本仓库作为工作区打开支持 `.agents/skills/` 发现的 Agent 工具（如 Antigravity、Codex 等），在支持隐式发现与匹配的宿主中直接给出目标项目路径或名称并发起同步请求可自动触发；支持显式点名技能的宿主也可直接指定使用 `sync-agent-standard`。
-- **调用示例**：
-  - 首次接入：`使用 $sync-agent-standard，把本项目的规则协议按技术栈分配到 D:\projects\my-vue3-app`（Codex CLI v0.176+ 初始列表默认省略 Skill 描述，推荐显式点名 `$sync-agent-standard`；其他支持隐式匹配的宿主也可用自然语言）
-  - 批量覆盖更新：`使用 $sync-agent-standard，把 D:\projects\app-a 和 D:\projects\app-b 的规则协议分别同步覆盖一下，以本项目为准`
-  - 全局 Skill 同步：`使用 $sync-agent-standard，把 skills/code-review-and-analysis 同步到本机全局技能目录`
-- **执行流程与安全门控**（严格服从根 `AGENTS.md`，不降低授权与安全要求）：
-  1. **只读核查与统一路径安全**：核对源仓状态并记录获批源 SHA-256 基线；两模式共用真实路径解析、源/目标重叠检查与防链接穿透写入边界。项目分发综合嵌套声明、依赖清单、锁文件关键版本、构建配置、源码/测试结构与既有桥接引用推导精确文件清单并闭合组合依赖；全局同步探测本机已安装宿主并分类核查专属目录同名遮蔽。
-  2. **先澄清未决项，再出定稿计划**：项目分发发现源仓未提交改动、目标定制段、多余旧文件、本地改动或入口遮蔽（如 `AGENTS.override.md`、未加载根协议的 `CLAUDE.md`）时，以及全局同步发现影响选择的客户端或版本疑问、待建链目标或可选目标中的同名实体目录（实体目录须单独拆题选跳过/替换）时，均先在讨论态澄清选择，范围确定后再提交不含未决项的标准计划。
-  3. **分层确认与写前复核**：标准计划标注规则/Skill 正文变更、跨工作区写入与删除第 1 层【暂停点】；触发第 2 层时在计划获批后、写入前按“同操作同环境明确清单可合批、不同操作或环境分别确认”复述五要素单独二次确认；执行前复核源基线与既有目标类型、路径、原指向、内容及恢复能力未发生实质变化。
-  4. **无损同步与分层验收**：按获批方案原样拷贝、合入定制段或对选定宿主创建指向主副本的软链接/联接点（不触碰无关配置、`.env*` 与业务代码，不擅自 `commit`/`push`）；完成后按读写分离原则核验获批源基线 SHA-256 与字节数、完整目录树、必需引用、保留/删除项、链接目标及实际 Git 托管目录的 `git status` / `diff` 范围，并如实区分文件一致性、已知入口/遮蔽核查、写前复核与“宿主实际加载与生效（一律标未验证）”。
+1. 指定目标目录（项目按根协议第二节匹配技术栈，全局 Skill 默认 `~/.agents/skills/<name>/`），仅同步白名单差异并做写前基线复核与写后 SHA-256 核验（正式验收可调用 `verify`）。目标 `.agent/` 下存在源清单外文件时会暂停确认，由用户决定保留（`keep` 记入获批基线）或删除。
+2. 全局同步自动核对本机 Agent 入口，建链或拆链须单独确认。
+3. 遇路径重叠、未获准链接、`## 项目运行约定` 定制段或其他异常即暂停整批，按根协议确认后再继续。
 
 ### 通用全局 Skill 托管（`skills/`）
 
-顶层 [`skills/code-review-and-analysis/`](./skills/code-review-and-analysis/SKILL.md) 是跨项目审查与分析 Skill 的权威源，与仓库自用的 `.agents/skills/` 和下游项目的 `.agent/` 分开维护。分发项目协议不会自动安装全局 Skill；通过 `sync-agent-standard` 同步全局 Skill 时，主副本默认写入本机 `~/.agents/skills/<name>/`，原生读取 `~/.agents/skills` 且无遮蔽的已检测宿主默认免建链，确认不原生读取的已检测宿主按用户选择建链。支持情况待确认时披露缺口，不自动建议建链。核查各宿主专属及兼容目录的同名冲突，共用路径只核查一次并注明关联宿主；仅作兼容核查的目录不自动列为建链目标，可选目标中的同名实体目录须单独确认。
+顶层 [`skills/code-review-and-analysis/`](./skills/code-review-and-analysis/SKILL.md) 是跨项目审查与分析 Skill 的权威源，与仓库自用的 `.agents/skills/` 和下游项目的 `.agent/` 分开维护。
 
 - [SKILL.md](./skills/code-review-and-analysis/SKILL.md) 根据意图选择工作模式，共用取证、反向证伪、风险评估及收敛规则。
-- [主动审查](./skills/code-review-and-analysis/references/code-review.md) 用于发现新问题，例如“只看暂存区有没有回归”。
+- [主动审查](./skills/code-review-and-analysis/references/code-review.md) 按问题决定深度。“快速看下本地变动，准备提交”只看范围、主要差异与明显异常，发现需深查的疑点先报，不授权提交。“审查暂存区是否有回归”则按目标快照和实际风险核查。“仔细复核，简单说”要求深入检查、精简回答。
 - [问题分析与方案](./skills/code-review-and-analysis/references/issue-analysis.md) 用于定位异常、复核已有意见、比较方案和制定计划，例如“这几条 CR 成立吗”。要求“审查并给出修改方案”时组合两份专项，仍须遵守项目授权流程。
 - [仓库与架构分析](./skills/code-review-and-analysis/references/codebase-analysis.md) 用于熟悉项目和梳理架构。例如“带我看懂订单从创建到入库”用 F，“全面审查仓库有哪些缺陷”用 F + A，“比较架构改造方案，选定后给计划”用 F + D，方向确定后接 E。仅审查暂存区仍用 A。默认在对话中回答，可按需附架构图。
 
+复杂任务从原始目标反查遗漏和回归。T3 实质修改交付前按最终差异主动复审，核对原问题、应保留的行为和新增影响。已有充分证据可复用；非关键边缘疑点先报，用户要求后再定向查。已证实的低频损害仍须报告。
+
 支持隐式调用的宿主可按描述匹配。加载根协议的项目按 `AGENTS.md` 第二节执行审查与分析入口要求；当前会话未提供目标 Skill 时按协议降级，不自动安装。自动发现、专项加载及只读子 Agent 能力因宿主而异。
-
-**更新**：通过 `sync-agent-standard` 单独同步整个 Skill 目录（含 `references/`），逐文件对照获批源基线核对字节数和 SHA-256，并核验宿主链接与同名遮蔽。仓库更新不会自动更新已安装副本；同步完成后宿主实际发现与加载状态标为未验证，须重启宿主或新开会话后自行确认。
-
-### 通用轻量改动通道与三级标签
-
-- **T1 轻量直改通道**（`AGENTS.md` §3.2.1）：仅限未命中 T3、无需前置择向、同一模块同一职责、目标与改法明确、≤ 2 个既有普通文件（可附 ≤ 1 个对应既有测试的指定断言）、经渐进式检索闭合影响面（改私有实现但改变外部消费语义亦禁 T1）、Git 已跟踪且无非本次未提交改动且未命中安全/规则/混合请求/自动修复/加载副作用等排除项的写任务；T1 仍加载适用 `.agent/` 基线与栈增量。
-- **三级标签与优先级**（`AGENTS.md` 二·4）：领域基线与技术栈增量使用 `[安全]` / `[正确性]` / `[默认偏好]` 三级标签，完整优先级与冲突处理规则以根协议为准；流程条不参与技术定级。
 
 ### 维护脚本与行为级 Eval（仓内自维护，不随规则分发）
 
 - **只读维护脚本** [`scripts/agent-standard.ps1`](./scripts/agent-standard.ps1)（Windows PowerShell 5.1+ 零外部依赖，仅作机械核验工具，非 Agent 指令源）：
   - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command audit`：核验 `AGENTS.md` CRLF/LF 字节预算、Skill frontmatter 与 Antigravity 24,000 B 预加载正文上限、跨文件引用/稳定章节锚点及 15 份技术栈受控依赖一致性。
-  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command drift -Targets "D:\projects\app-a" -CheckGlobalSkills`：只读巡检目标项目与本机 `~/.agents/skills/` 漂移（严格 R2 安全读取前置：禁穿透未获准链接、识别 NTFS 硬链接与敏感文件，异常停读报 `incomplete`；个人路径仅由 CLI 传入，绝不写入仓库）。
+  - `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command drift -Targets "D:\projects\app-a" -CheckGlobalSkills`：只读巡检目标项目与本机 `~/.agents/skills/` 漂移（严格安全读取前置：禁穿透未获准链接、识别 NTFS 硬链接与敏感文件，异常停读报 `incomplete`；个人路径仅由 CLI 传入，绝不写入仓库）。
 - **本地参考资料** `docs/harness-examples.md` 由本机维护，不随 Git 分发。缺失不影响自检，存在时只核对路径和文件身份，无法安全确认时返回 `incomplete`。
 - **Skill 元信息** 仅检查顶层 `name` 和 `description` 的简单标量，描述支持缩进的折叠或字面量块。空描述、只有行尾注释的描述不通过。重复字段、额外字段、嵌套结构及无法识别的格式转人工复核。此检查不保证完整 YAML 语法或宿主实际加载。
-- **行为级评估套件** [`evals/cases.md`](./evals/cases.md) 仅用于人工或隔离环境对照验证 E01–E13，包含 F 仓库与架构分析。各档位对 E04、E07、E08 的每个变体分别实测三次。样本不可信，严禁分发到业务项目。
+- **行为级评估套件** [`evals/cases.md`](./evals/cases.md) 仅用于人工或隔离环境对照验证 E01–E14，含仓库分析、审查深度及停止行为。各档位对 E04、E07、E08 的每个变体分别实测三次。样本不可信，严禁分发到业务项目。
 
 #### 脚本调用与结果判读
 
@@ -109,38 +96,7 @@ $targets = @('D:\projects\app-a','D:\projects\app-b')
 
 #### 写后验收基线 v2.0
 
-`schema` 给出字段说明。下例是仅新增根协议的一个目标，展示如何在**计划定稿前**从已安全核实的源摘要组装候选数据。须先核实目标确实空缺且没有其它规则文件。示例不写磁盘、不产生用户批准，实际使用时须绑定获批快照，禁止写后临时重算替代。
-
-```powershell
-$audit = & $tool -Command audit -Json | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0) { throw '源自检未通过' }
-$root = ($audit.checks | Where-Object name -eq 'AGENTS.md').data
-$candidate = @{
-    schemaVersion = '2.0'
-    sourceRoot = $audit.repoRoot
-    sourceBaseline = @(@{relPath='AGENTS.md'; rawBytes=$root.rawBytes; sha256=$root.sha256})
-    targets = @(@{
-        canonicalPath = 'D:\projects\app-a'
-        mode = 'project'
-        requiredPaths = @()
-        actions = @(@{action='add'; relPath='AGENTS.md'; sourceRelPath='AGENTS.md'})
-    })
-} | ConvertTo-Json -Depth 10
-```
-
-获批、独立写前复核和实施完成后，调用 `verify` 核最终内容。跨轮正式同步默认用 `-BaselinePath` 读取获批后落盘的本次专属基线文件：讨论态只在内存生成 JSON 并记 SHA-256（上面示例不写盘），计划列明 `$env:TEMP` 下 `agent-standard-sync-baseline-<时间戳>-<随机后缀>.json` 完整路径、SHA-256、临时目录不可用时改走 `-BaselineJson` 的回退条件，并列入跨工作区写入与第 1 层删除【暂停点】；获批后一次性以 UTF-8 无 BOM 原子新建写入（位置在源仓与目标目录外），写前复核与写后验收每次读前核文件哈希、中途不改写。临时基线在 `verify` 通过（退出码 `0` 且 `syncAcceptancePassed=true`）且人工核查全部通过后删除；失败/中止在记录并汇报现场后默认同样删除（目标现场仍保留）。只非递归删这一个文件（删前核路径与对象身份一致且哈希未变，不扫目录）；若删前发现路径/身份不符或哈希已变、用户要求审计留存或删除失败，则不删除、保留并报完整路径。用户自有基线文件（如 `D:\review\approved.json`）永不自动删除；细则见同步 Skill 公共门控第 3 条「基线载体与临时文件生命周期」。旧格式缺少逐目标动作，须从可信的计划记录重新核实，不能直接沿用。
-
-`-BaselineJson` 与 `-BaselinePath` 互斥，仅限同一命令内的即时只读核验，在 PowerShell 内用单引号 here-string/变量经进程内 `& $tool` 传入完整基线原文（如 `& $tool -Command verify -Targets 'D:\projects\app-a' -BaselineJson $candidate -Json`），禁止跨轮凭摘要重拼基线替代获批快照。外层 Bash 等宿主如需传 `-BaselineJson` 可改用 `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand <脚本UTF-16LE的Base64>`（内部仍以单引号 here-string 赋值并以 `exit $LASTEXITCODE` 收尾；`#< CLIXML` 与 `<Objs>` 在 stderr，须保持 stdout/stderr 分离并直接解析纯 stdout、核退出码，切勿删 stdout 首行，亦勿用 `2>&1` 合并流以免 CLIXML 污染 JSON）；避免 `-File` 内联拼长 JSON 或管道 stdin 传 `powershell -Command -`（后者实测会吞引号、截断多行且出错时退出码仍可能为 `0`）。
-
-| 范围 | 目标与动作 |
-|---|---|
-| project | 根协议与受管的 `.agent/` 文件逐项列出，源路径同目标相对路径。根协议须为新增、覆盖或合入。仅为获批文件创建必要父目录，仅分发根协议无需创建空目录。 |
-| skill | 目标为具体主副本目录，`skills/<name>/` 对应目录根，入口为 `SKILL.md`。脚本和资源逐文件按字节校验，另用 `directories` 列需保留的空目录，父目录自动补齐。不支持的类型报未完成。 |
-| host | 目标为宿主 skills 目录，只列选定的同名链接。`link` 的 `linkExpectedTarget` 必须指向同批主副本绝对路径；`unlink` 验最终空缺。替换链接按最终动作列一次，原指向与拆除过程另留写前证据。 |
-
-基线版本必须为字符串 `"2.0"`，路径、模式、动作及摘要也必须是字符串。`sourceBaseline`、`targets`、`actions` 三个数组的每个元素都必须是单个 JSON 对象，合入时的 `customSectionSpec` 也必须是单个对象。JSON 同一对象内的键在解码后不得重复（忽略大小写），不同对象可有同名键。`requiredPaths`、`directories` 各自内部不能重复路径。两种基线输入均执行相同的结构检查，不合格返回 `baseline-invalid` 和退出码 2。
-
-每目标必填 `requiredPaths`，列出经复核仍生效的本目标引用。每条动作填 `relPath` 和 `action`。`add`/`overwrite`/`merge-custom` 须填 `sourceRelPath`（`keep`/`delete`/`link`/`unlink` 不填），按模式对照：`project` 等于 `relPath`（如 `AGENTS.md`）；`skill` 为 `skills/<目标主副本目录名>/<relPath>`（如 `skills/code-review-and-analysis/SKILL.md`，不能简写成 `SKILL.md`）；`host` 仅 `link`/`unlink`，无 `sourceRelPath`。`sourceRelPath` 须已列入 `sourceBaseline` 的 `relPath`，且 `sourceBaseline` 每项都须被动作引用（多余未引用项同样拒验）。非 `add` 的 `keep`/`overwrite`/`merge-custom`/`delete` 须有 `originalSha256`；`merge-custom` 还须有 `expectedSha256` 和 `customSectionSpec.sha256`，分别对应最终文件和紧随原样模板的整个后缀（含分隔换行）。上述校验失败时 `detail` 只给检查脚本行号，不直接显示内部原因（如 `mapping mismatch`）。计划另记原类型、恢复能力、链接指向和必要目录快照。脚本不证明用户已批准、写前未漂移、自然语言引用已全部提取或宿主已实际加载。
+正式同步验收通过 `verify`（`-BaselinePath` 或 `-BaselineJson`）对照获批基线（`schemaVersion = '2.0'`）核验写后 SHA-256、保留项与删除项。字段结构运行 `-Command schema` 查看；跨多轮正式同步的临时基线文件生命周期、禁止跨轮凭摘要重拼与外部 Shell 传参方式见 [写后验收基线参考](./.agents/skills/sync-agent-standard/references/verify-baseline.md)。脚本只核所给基线的最终状态，不证明用户已批准、写前未漂移或宿主已实际加载。
 
 #### 隔离回归
 
@@ -148,7 +104,7 @@ $candidate = @{
 
 ### 技术栈识别与组合参考
 
-> 本小节仅作项目接入与人工排查参考，**不构成额外必读指令源**；实际加载判定、优先级与冲突处理一律以根 `AGENTS.md`「二、审查分析、决策链与技术栈加载规则」为准。
+> 本小节的组合速查表供人工查阅（标记一致性由 `audit` 同步核验），**不构成 Agent 额外必读指令源**；实际加载判定、优先级与冲突处理一律以根 `AGENTS.md`「二、审查分析、决策链与技术栈加载规则」为准。
 
 - **多证据推断示例与反例**（未在嵌套 `AGENTS.md` 显式声明时，按改动文件所属子项目综合至少两类证据）：
   - 依赖清单：`package.json`、`pom.xml`、`build.gradle`、`pyproject.toml`、`requirements.txt` 等（存在时必查）；

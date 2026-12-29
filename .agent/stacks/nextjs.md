@@ -12,7 +12,7 @@
 ## SSR 水合、请求隔离与版本边界
 
 - `[正确性]` 保证服务端与客户端首次渲染输出一致，避免 Hydration Mismatch：禁止在渲染期直接依赖非确定性值（`window`、`localStorage`、`Math.random()`、`Date.now()`、本地时区格式化）；浏览器专属逻辑放入 `useEffect` 或按项目既有客户端延迟挂载模式处理。
-- `[安全]` 跨请求状态隔离与私有缓存隔离遵守 `.agent/frontend-developer.md` `[安全]` 底线：SSR 进程多请求共享内存，禁止用模块级可变全局变量缓存用户请求态数据。
+- `[安全]` 跨请求状态隔离与私有缓存隔离遵守 `.agent/frontend-developer.md` `[安全]` 底线（禁在模块级可变全局变量中保存用户请求态数据）。
 - `[正确性]` 核对项目 Next.js 版本差异：
   - App Router 中，Next.js 15 起 `params`、`searchParams`、`cookies()`、`headers()`、`draftMode()` 异步化（15 过渡期兼容同步访问，16 彻底移除）；服务端用 `await`，上述 Next.js 请求 API 中仅传入的 `params` / `searchParams` Promise 可在客户端组件（React 19+）用 `use()` 解包（不限制其他合法业务 Promise 传递），`cookies()`/`headers()`/`draftMode()` 严格仅限服务端；
   - 区分数据请求缓存（`fetch`）、路由响应缓存（Route Handler）与页面静态生成/预渲染：14 中 `fetch` 与 GET Route Handler 默认缓存，15+ 默认不缓存；`'use cache'` 于 15 实验性引入、16 需在 `next.config` 显式开启 `cacheComponents: true` 后使用，16 另引入 `proxy.ts` 并移除 `next lint`；动态私有用户数据须核实最终对外响应隔离效果并显式声明动态策略（不因单次 `fetch` 关闭缓存即假定整页或响应不被共享缓存）；
@@ -20,9 +20,9 @@
 
 ## 安全边界
 
-- `[安全]` 服务端通用安全红线严格遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Next.js 专有边界：
+- `[安全]` 服务端入口鉴权、公开限流/回调验签、受控错误返回与鉴权变更【暂停点】遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Next.js 专有边界：
 - `[安全]` 仅允许公开到浏览器的配置才使用 `NEXT_PUBLIC_` 前缀（或 `next.config` 构建注入 `env`）；严禁将数据库凭证、内部密钥、服务端 Token 放入客户端公开配置，或通过 Server Component props、`initialData`、Pages Router `getServerSideProps`/`getStaticProps` 返回值序列化下发到客户端；禁止在共享 `'use cache'` 作用域内缓存未按用户、租户及权限维度隔离的私有数据。
-- `[安全]` Server Actions（`'use server'`）、App Router Route Handlers 与 Pages Router API Routes（`pages/api/**`、`src/pages/api/**` 等）均视为外部可调用入口，受保护入口必须在服务端独立完成身份认证与资源权限校验（不得仅依赖前端隐藏或单一 `middleware`/`proxy`），公开入口按契约实施必要限流/校验，第三方回调按契约验证来源真实性（契约规定签名时必须验签），必要校验缺失时上报；直接读库或以服务端凭据调用服务返回非公开数据的 Server Component / `getServerSideProps` / `generateMetadata` 同样须校验当前主体对目标资源的归属与权限（改鉴权逻辑本身按 `AGENTS.md` §3.5 / 第6章标【暂停点】）。
+- `[安全]` Server Actions（`'use server'`）、App Router Route Handlers 与 Pages Router API Routes（`pages/api/**`、`src/pages/api/**` 等），以及直接读库或以服务端凭据获取非公开数据的 Server Component / `getServerSideProps` / `generateMetadata` 均视为外部可调用入口，按基线完成认证与归属/权限校验，不得仅依赖前端隐藏或单一 `middleware`/`proxy`。
 
 ## 验证衔接
 

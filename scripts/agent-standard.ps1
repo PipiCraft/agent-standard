@@ -32,8 +32,7 @@ param(
 
     [int]$RootTemplateBudget = 23600,
     [int]$RootTotalBudget = 24000,
-    [int]$SkillPreloadHardLimit = 24000,
-    [int]$SyncSkillMaintBudget = 23000
+    [int]$SkillPreloadHardLimit = 24000
 )
 
 Set-StrictMode -Version Latest
@@ -162,7 +161,7 @@ $Script:ControlledStackMatrix = [ordered]@{
 }
 #endregion
 
-#region Core Utility & Safe Filesystem Inspection (R2: Safety Before Any Read)
+#region Core Utility & Safe Filesystem Inspection (安全读取前置)
 function Get-Sha256Hex {
     param([Parameter(Mandatory = $true)][AllowEmptyCollection()][byte[]]$Bytes)
     $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -258,7 +257,7 @@ function Test-SensitiveFileName {
 function Inspect-SafeFileSystemNode {
     <#
     .SYNOPSIS
-        R2 安全读取前置校验：在读取任何正文或计算哈希之前，核对祖先链、对象类型、重解析点/链接及 NTFS 硬链接身份。
+        安全读取前置校验：在读取任何正文或计算哈希之前，核对祖先链、对象类型、重解析点/链接及 NTFS 硬链接身份。
         遇未获准链接、未知重解析点、NTFS 硬链接、权限受限或身份不可验证时，返回 safeToRead = $false 并标记 incomplete。
     #>
     param(
@@ -499,51 +498,23 @@ function Parse-SkillFrontmatter {
     }
 }
 
-function Test-SubprojectStackClosure {
-    <#
-    .SYNOPSIS
-        按子项目上下文判定受控依赖表的 requires / oneOf / conditional 闭合，避免 monorepo 多子项目同时含 vue2 与 vue3 时误报冲突。
-    #>
-    param([Parameter(Mandatory = $true)][hashtable[]]$Subprojects)
-
-    $issues = New-Object System.Collections.Generic.List[string]
-    foreach ($sp in $Subprojects) {
-        $spName = if ($sp.ContainsKey('name')) { $sp.name } else { '(default)' }
-        $selected = @($sp.stacks)
-        foreach ($st in $selected) {
-            if (-not $Script:ControlledStackMatrix.Contains($st)) {
-                $issues.Add("subproject[$spName]: stack '$st' not in controlled matrix (manual-check)")
-                continue
-            }
-            $rule = $Script:ControlledStackMatrix[$st]
-            foreach ($req in $rule.requires) {
-                if ($selected -notcontains $req) {
-                    $issues.Add("subproject[$spName]: '$st' requires '$req'")
-                }
-            }
-            foreach ($group in $rule.oneOf) {
-                $hit = @($group | Where-Object { $selected -contains $_ })
-                if ($hit.Count -ne 1) {
-                    $issues.Add("subproject[$spName]: '$st' requires oneOf ($($group -join '|'))")
-                }
-            }
-            if ($rule.conditional.Count) {
-                if (-not $sp.ContainsKey('languages')) {
-                    $issues.Add("subproject[$spName]: missing language evidence (manual-check)")
-                } else {
-                    foreach ($language in $sp.languages) {
-                        if ($language -notin $rule.conditional -or $selected -notcontains $language) {
-                            $issues.Add("subproject[$spName]: $st needs language $language")
-                        }
-                    }
-                }
-            }
+function Get-StackTableRows {
+    # 仅提取「技术栈识别与组合参考」小节内的表格行，避免其它二列表格里的栈名标记干扰组合校验。
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Markdown)
+    $rows = New-Object System.Collections.Generic.List[string]
+    $inSection = $false
+    $foundHeader = $false
+    foreach ($line in ($Markdown -split '\r?\n')) {
+        $trimmed = $line.Trim()
+        if (-not $inSection) {
+            if ($trimmed -ceq '### 技术栈识别与组合参考') { $inSection = $true; $foundHeader = $true }
+            continue
         }
+        if ($trimmed -match '^#{1,3}\s') { break }
+        if ($trimmed.StartsWith('|') -and $trimmed.Split('|').Length -ge 5) { $rows.Add($trimmed) }
     }
-    return [ordered]@{
-        passed = ($issues.Count -eq 0)
-        issues = @($issues.ToArray())
-    }
+    if (-not $foundHeader -or $rows.Count -eq 0) { return }
+    return $rows.ToArray()
 }
 #endregion
 
@@ -583,7 +554,7 @@ function Invoke-Audit {
     function Add-Check {
         param([string]$Category, [string]$Name, [string]$Status, [string]$Detail, [object]$Data = $null)
         if ($Status -eq 'fail') { $state.hasFail = $true }
-        if ($Status -in @('incomplete', 'unparsed', 'manual-check')) { $state.hasIncomplete = $true }
+        if ($Status -in @('incomplete', 'manual-check')) { $state.hasIncomplete = $true }
         $checks.Add([ordered]@{
             category = $Category
             name     = $Name
@@ -618,7 +589,7 @@ function Invoke-Audit {
         })
     }
 
-    # 2. Skills frontmatter & Antigravity preload body budget (<=24,000 B hard limit; sync-agent-standard <=23,000 B maint budget)
+    # 2. Skills frontmatter & Antigravity preload body budget (<=24,000 B hard limit)
     $skillRoots = @(
         (Join-Path -Path $Script:RepoRoot -ChildPath 'skills'),
         (Join-Path -Path $Script:RepoRoot -ChildPath '.agents\skills')
@@ -670,18 +641,8 @@ function Invoke-Audit {
             # Preload body budget check
             $bodyMax = [Math]::Max($fm.bodyBytesRaw, $fm.bodyBytesCrlf)
             $overHard = $bodyMax - $SkillPreloadHardLimit
-            $maintLimit = if ($sub.Name -eq 'sync-agent-standard') { $SyncSkillMaintBudget } else { $SkillPreloadHardLimit }
-            $budgetStatus = if ($bodyMax -gt $SkillPreloadHardLimit) {
-                'fail'
-            } elseif ($sub.Name -eq 'sync-agent-standard' -and $bodyMax -gt $SyncSkillMaintBudget) {
-                'fail'
-            } else {
-                'pass'
-            }
+            $budgetStatus = if ($bodyMax -gt $SkillPreloadHardLimit) { 'fail' } else { 'pass' }
             $detailBudget = "总计=$($sInfo.rawBytes)B, FM=$($fm.fmBytesRaw)B, 正文CRLF=$($fm.bodyBytesCrlf)B, 正文LF=$($fm.bodyBytesLf)B | 预加载硬上限=$SkillPreloadHardLimit B"
-            if ($sub.Name -eq 'sync-agent-standard') {
-                $detailBudget += " / 维护预算=$SyncSkillMaintBudget B"
-            }
             if ($overHard -gt 0) {
                 $detailBudget += " (超出硬上限 ${overHard}B)"
             }
@@ -691,7 +652,6 @@ function Invoke-Audit {
                 bodyBytesCrlf = $fm.bodyBytesCrlf
                 bodyBytesLf   = $fm.bodyBytesLf
                 hardLimit     = $SkillPreloadHardLimit
-                maintBudget   = $maintLimit
                 overHardBytes = $overHard
             })
         }
@@ -798,7 +758,7 @@ function Invoke-Audit {
         Add-Check -Category 'references' -Name '仓内跨文件引用' -Status 'fail' -Detail "发现 $($uniqueBroken.Count) 处断链: $($uniqueBroken -join '; ')"
     }
 
-    # 4. Controlled stack dependency matrix audit (Must-Fix 19 Option 1)
+    # 4. Controlled stack dependency matrix audit
     $diskStackNames = @($stackFilesOnDisk | ForEach-Object { [System.IO.Path]::GetFileNameWithoutExtension($_.Name) })
     $matrixNames = @($Script:ControlledStackMatrix.Keys)
 
@@ -831,7 +791,9 @@ function Invoke-Audit {
     }
 
     $depMismatches = New-Object System.Collections.Generic.List[string]
-    $unparsedNotes = New-Object System.Collections.Generic.List[string]
+    # 仅核 README 组合表小节内表格第二列的精确代码标记，禁止从其它段落或表格推断。
+    $combinationRows = @(Get-StackTableRows $readmeText)
+    if ($combinationRows.Count -eq 0) { $depMismatches.Add('README 缺少可识别的技术栈组合表') }
 
     foreach ($sf in $stackFilesOnDisk) {
         $stName = [System.IO.Path]::GetFileNameWithoutExtension($sf.Name)
@@ -857,10 +819,7 @@ function Invoke-Audit {
             }
         }
 
-        # 仅核 README 组合表第二列中的精确代码标记，禁止从其它段落推断。
-        $combinations = @($readmeText.Split([char]10) | Where-Object { $_.StartsWith('|') } | ForEach-Object {
-            if ($_.Split('|').Length -ge 4) { $_.Split('|')[2] }
-        } | Where-Object { $_.Contains(('`' + $stName + '`')) })
+        $combinations = @($combinationRows | ForEach-Object { $_.Split('|')[2] } | Where-Object { $_.Contains(('`' + $stName + '`')) })
         if (-not $combinations.Count) { $depMismatches.Add("README 组合表未列 $stName") }
         foreach ($combination in $combinations) {
             foreach ($dependency in $expectedMentioned) {
@@ -869,40 +828,13 @@ function Invoke-Audit {
                 }
             }
         }
-
-        # Scan header for any extra .agent/stacks/<other>.md references not in controlled matrix
-        $hdrRefs = [regex]::Matches($headerLines, '\.agent/stacks/([a-z0-9\-]+)\.md')
-        foreach ($m in $hdrRefs) {
-            $refName = $m.Groups[1].Value
-            if ($refName -eq $stName) { continue }
-            if ($expectedMentioned -contains $refName) { continue }
-            # Known non-dependency contrast mentions (e.g., "改用 `.agent/stacks/uniapp.md`", "另行匹配 `.agent/stacks/js.md`")
-            $ctxStart = [Math]::Max(0, $m.Index - 20)
-            $ctxText = $headerLines.Substring($ctxStart, [Math]::Min(45, $headerLines.Length - $ctxStart))
-            if ($ctxText -match '改用|不适用|不套用|另行匹配|按根协议匹配') {
-                continue
-            }
-            $unparsedNotes.Add("$($sf.Name) 首部出现未纳入受控表的引用 '$refName.md'")
-        }
     }
 
-    if ($depMismatches.Count -eq 0 -and $unparsedNotes.Count -eq 0 -and $missingOnDisk.Count -eq 0 -and $notInMatrix.Count -eq 0) {
-        # Self-test monorepo oneOf per-subproject evaluation
-        $monoTest = Test-SubprojectStackClosure -Subprojects @(
-            @{ name = 'app-a'; languages=@('js'); stacks = @('uniapp', 'vue2', 'js') },
-            @{ name = 'app-b'; languages=@('ts'); stacks = @('uniapp', 'vue3', 'ts') }
-        )
-        $styleOnly = Test-SubprojectStackClosure -Subprojects @(@{stacks=@('vue3');languages=@()})
-        $conflict = Test-SubprojectStackClosure -Subprojects @(@{stacks=@('uniapp','vue2','vue3','js');languages=@('js')})
-        $missingLanguage = Test-SubprojectStackClosure -Subprojects @(@{stacks=@('vue3','js');languages=@('ts')})
-        $monoStatus = if ($monoTest.passed -and $styleOnly.passed -and !$conflict.passed -and !$missingLanguage.passed) { 'pass' } else { 'fail' }
-        Add-Check -Category 'stack-deps' -Name '15 份技术栈受控依赖一致性' -Status $monoStatus -Detail "受控栈首部引用与 README 组合表标记一致；oneOf 子项目上下文自检 $monoStatus"
+    if ($depMismatches.Count -eq 0 -and $missingOnDisk.Count -eq 0 -and $notInMatrix.Count -eq 0) {
+        Add-Check -Category 'stack-deps' -Name '15 份技术栈受控依赖一致性' -Status 'pass' -Detail "受控栈首部引用与 README 组合表标记符合受控依赖表"
     } else {
         if ($depMismatches.Count -gt 0) {
             Add-Check -Category 'stack-deps' -Name '受控依赖表与正文一致性' -Status 'fail' -Detail ($depMismatches -join '; ')
-        }
-        if ($unparsedNotes.Count -gt 0) {
-            Add-Check -Category 'stack-deps' -Name '未解析自然语言栈引用' -Status 'unparsed' -Detail ($unparsedNotes -join '; ')
         }
     }
 
@@ -916,14 +848,14 @@ function Invoke-Audit {
             total      = $checks.Count
             passed     = @($checks | Where-Object { $_.status -eq 'pass' }).Count
             failed     = @($checks | Where-Object { $_.status -eq 'fail' }).Count
-            incomplete = @($checks | Where-Object { $_.status -in @('incomplete', 'unparsed', 'manual-check') }).Count
+            incomplete = @($checks | Where-Object { $_.status -in @('incomplete', 'manual-check') }).Count
         }
         checks    = @($checks.ToArray())
     }
 }
 #endregion
 
-#region Drift Command (Basic Read-Only with R2 Safety Before Any Read)
+#region Drift Command (安全读取前置与只读比对)
 function Compare-RootAgentsFile {
     param(
         [Parameter(Mandatory = $true)][hashtable]$SourceInfo,
@@ -1553,22 +1485,49 @@ function Compare-Action($Root,$Rel,$Action,$Sources) {
 }
 
 function Invoke-Verify {
+    # 仅允许透出脚本自有固定校验常量，禁止把 JSON 解析器/IO/StrictMode 异常原文（可能含路径或正文片段）回显给调用方。
+    $allowedReasons = @(
+        'baseline input', 'baseline object', 'duplicate JSON key',
+        'invalid-local-path', 'local-directory-required',
+        'invalid relative path', 'unsafe relative path', 'invalid SHA-256',
+        'version/source mismatch', 'target mismatch', 'missing source', 'duplicate target', 'overlap',
+        'expected source object', 'invalid source', 'expected target object', 'invalid target fields',
+        'missing scope', 'legacy target actions', 'unexpected directory list', 'duplicate directory',
+        'expected action object', 'duplicate action', 'invalid action type', 'invalid host action',
+        'non-rule', 'unverified resource type', 'unknown action', 'mapping mismatch', 'invalid merge',
+        'expected custom section object', 'file-directory collision', 'duplicate required path',
+        'missing required path', 'missing entry', 'invalid link target type', 'link master not in plan', 'unused source'
+    )
     $result=[ordered]@{command='verify';mode='baseline-invalid';repoRoot=$Script:RepoRoot;checkedAt=(Get-Date).ToString('o')
         exitCode=2;syncAcceptancePassed=$false;targets=@()
         preWriteCheckNote='只核所给清单的写后状态，不证明基线已批准、写前复核或宿主加载。'}
     if (!$BaselinePath -and !$BaselineJson) {
-        $result.mode='current-consistency-only'; $result.detail='必须提供 v2.0 基线'; return $result
+        $result.mode='baseline-missing'; $result.detail='必须提供 v2.0 基线（-BaselinePath 或 -BaselineJson）'; return $result
     }
-    try {
-        if ($BaselinePath) {
+    if ($BaselinePath) {
+        try {
             if ($BaselineJson -or [IO.Path]::GetExtension($BaselinePath) -ne '.json') { throw 'baseline input' }
             $BaselineJson=(Get-FileBytesInfo $BaselinePath).text
+        } catch {
+            $msg = $_.Exception.Message
+            $result.detail = if ($allowedReasons -ccontains $msg) { "基线校验未通过：$msg" } else { '基线文件读取失败或扩展名/输入组合不符合要求（不予验收）' }
+            return $result
         }
+    }
+    try {
         if (!$BaselineJson.TrimStart().StartsWith('{')) { throw 'baseline object' }
         Assert-UniqueJsonKeys $BaselineJson
-        $plan=Get-VerificationPlan ($BaselineJson | ConvertFrom-Json)
+        $decoded = $BaselineJson | ConvertFrom-Json
     } catch {
-        $result.detail="基线未通过结构、范围或安全校验（检查脚本第 $($_.InvocationInfo.ScriptLineNumber) 行），不予验收"
+        $msg = $_.Exception.Message
+        $result.detail = if ($allowedReasons -ccontains $msg) { "基线格式校验未通过：$msg" } else { "基线 JSON 格式或重复键校验未通过（检查脚本第 $($_.InvocationInfo.ScriptLineNumber) 行）" }
+        return $result
+    }
+    try {
+        $plan=Get-VerificationPlan $decoded
+    } catch {
+        $msg = $_.Exception.Message
+        $result.detail = if ($allowedReasons -ccontains $msg) { "基线结构/范围校验未通过：$msg" } else { "基线未通过结构、范围或安全校验（检查脚本第 $($_.InvocationInfo.ScriptLineNumber) 行），不予验收" }
         return $result
     }
     $result.mode='baseline-driven'

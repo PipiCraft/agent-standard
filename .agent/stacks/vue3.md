@@ -36,7 +36,3 @@
 ## 安全边界
 
 - `[安全]` 禁止将未经筛选的不可信对象直接用于 `v-bind="untrustedObj"` 批量绑定（防注入事件处理器或非法 `href`/`src` 属性），禁止将未做白名单约束的不可信输入传入 `<component :is>` 动态组件选择；模板与富文本安全严格遵守 `.agent/frontend-developer.md` `[安全]` 条款。
-
-## 验证衔接
-
-- 验证按 `AGENTS.md` 第7章执行；涉及 TS/SFC 时优先运行项目既有类型检查与 lint（如 `vue-tsc --noEmit`），不擅自装工具或改 `tsconfig`。

@@ -21,7 +21,3 @@
 - `[安全]` 遵守 `.agent/backend-developer.md` 跨请求状态隔离：禁止在模块级可变状态中保存请求/用户态数据，跨异步链路的请求上下文使用 `AsyncLocalStorage` 或框架请求对象传递。
 - `[安全]` 严禁将不可信外部输入直接拼入 `child_process.exec` / `execSync`（必要时改用 `execFile` / `spawn` 参数数组、原则上禁用 `shell: true` 并校验可执行文件与参数白名单；Windows 执行 `.bat`/`.cmd` 若确需 shell 须严格白名单与参数校验）；防范原型污染（合并外部对象前过滤或拒绝 `__proto__`、`constructor`、`prototype` 键）；禁用 `eval`、`new Function` 与不可信动态 `require`/`import`。
 - `[安全]` 禁止在代码、日志或启动配置报错中暴露 `process.env` 全量内容、真实密钥、凭据值或敏感配置内容（启动校验失败仅报告相关变量名与必要错误类型）。
-
-## 验证衔接
-
-- 验证按 `AGENTS.md` 第7章执行；无适用脚本明示，不擅自装包或改 `tsconfig`。
