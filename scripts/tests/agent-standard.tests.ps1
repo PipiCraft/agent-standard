@@ -189,6 +189,11 @@ try {
     $target.requiredPaths=@('.agent/frontend-developer.md')
     Assert-Verify 'missing required reference' 2 $first $baseline
     $target.requiredPaths=@()
+    $jsonList=ConvertTo-Json -InputObject @($first,$second) -Compress
+    $driftJson=(& $entry -Command drift -TargetsJson $jsonList -Json) | ConvertFrom-Json
+    Assert-Sample 'drift keeps comma in JSON paths' ($LASTEXITCODE -eq 0 -and $driftJson.projects.Count -eq 2 -and
+        $first -in $driftJson.projects.target -and $second -in $driftJson.projects.target)
+
     $drift=Invoke-Sample drift $first
     Assert-Sample 'root-only project consistent status' ($drift.exitCode -eq 0 -and $drift.projects[0].status -eq 'clean')
     Add-SampleFile 'app,[1]\AGENTS.md' ($rootText.Replace('T1','t1'))
@@ -239,7 +244,6 @@ try {
     Assert-Sample 'stop before overlapping probe' ($overlap.exitCode -eq 1 -and $overlap.targets.Count -eq 0)
     $git=Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $expectedProbeExit=if ($git) { 0 } else { 2 }
-    $jsonList=ConvertTo-Json -InputObject @($first,$second) -Compress
     $probeJson=(& $entry -Command probe -TargetsJson $jsonList -Json) | ConvertFrom-Json
     Assert-Sample 'JSON target array' ($LASTEXITCODE -eq $expectedProbeExit -and $probeJson.exitCode -eq $expectedProbeExit -and $probeJson.targets.Count -eq 2 -and
         $first -in $probeJson.targets.target -and $second -in $probeJson.targets.target)
@@ -252,6 +256,21 @@ try {
         $invalid=(& $entry -Command probe -TargetsJson $badList.json -Json) | ConvertFrom-Json
         Assert-Sample "reject JSON target $($badList.name)" ($LASTEXITCODE -eq 3 -and $invalid.exitCode -eq 3)
     }
+    foreach ($mode in 'probe','drift') {
+        foreach ($sample in @(
+            @{path='D:\sample-a,E:\sample-b';code='invalid-local-path'},
+            @{path='D:\';code='local-directory-required'}
+        )) {
+            $rejected=(& $entry -Command $mode -Targets $sample.path -Json) | ConvertFrom-Json
+            Assert-Sample "$mode exposes only $($sample.code)" ($LASTEXITCODE -eq 3 -and $rejected.exitCode -eq 3 -and
+                $rejected.command -eq $mode -and @($rejected.PSObject.Properties).Count -eq 3 -and
+                $rejected.error -cmatch ('^检查失败，行 \d+，类型 \w+ \('+$sample.code+'\)$'))
+        }
+    }
+    $malformed=(& $entry -Command probe -TargetsJson '[invalid-local-path-private-sample' -Json) | ConvertFrom-Json
+    Assert-Sample 'unknown JSON exception stays redacted' ($LASTEXITCODE -eq 3 -and $malformed.exitCode -eq 3 -and
+        $malformed.error -cmatch '^检查失败，行 \d+，类型 \w+$')
+
     Assert-Sample 'absent shadow entries' ($probeJson.targets[1].entryFilesFound -notcontains '.claude/AGENTS.md')
     Add-SampleFile 'shadow\.claude\AGENTS.md' ''
     Add-SampleFile 'shadow\.grok\rules\sample.md' ''

@@ -14,6 +14,10 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command audit
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\agent-standard.ps1 -Command drift -Targets "D:\projects\app-a" -CheckGlobalSkills -Json
+.EXAMPLE
+    # 从 PowerShell 7.3+（默认原生命令参数传递）批量调用，路径中的逗号原样保留。
+    $paths = @('D:\projects\app,a', 'D:\projects\app-b')
+    pwsh -NoProfile -File .\scripts\agent-standard.ps1 -Command probe -TargetsJson (ConvertTo-Json -InputObject $paths -Compress) -Json
 #>
 [CmdletBinding()]
 param(
@@ -38,7 +42,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# 数组元素是完整路径，-File 批量调用使用 -TargetsJson，逗号也是合法文件名。
+# 路径校验只公开这两个固定原因，其他异常不得回显输入。
+$Script:PathErrorCodes = @('invalid-local-path', 'local-directory-required')
+
 # Ensure UTF-8 console output where supported
 try {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -1486,9 +1492,8 @@ function Compare-Action($Root,$Rel,$Action,$Sources) {
 
 function Invoke-Verify {
     # 仅允许透出脚本自有固定校验常量，禁止把 JSON 解析器/IO/StrictMode 异常原文（可能含路径或正文片段）回显给调用方。
-    $allowedReasons = @(
+    $allowedReasons = $Script:PathErrorCodes + @(
         'baseline input', 'baseline object', 'duplicate JSON key',
-        'invalid-local-path', 'local-directory-required',
         'invalid relative path', 'unsafe relative path', 'invalid SHA-256',
         'version/source mismatch', 'target mismatch', 'missing source', 'duplicate target', 'overlap',
         'expected source object', 'invalid source', 'expected target object', 'invalid target fields',
@@ -1660,6 +1665,9 @@ try {
         command  = $Command
         exitCode = 3
         error    = "检查失败，行 $($_.InvocationInfo.ScriptLineNumber)，类型 $($_.Exception.GetType().Name)"
+    }
+    if ([Array]::IndexOf($Script:PathErrorCodes, $_.Exception.Message) -ge 0) {
+        $errObj.error += " ($($_.Exception.Message))"
     }
     if ($Json) {
         Write-Output ($errObj | ConvertTo-Json -Depth 5)

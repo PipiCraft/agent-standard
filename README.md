@@ -59,7 +59,7 @@
 顶层 [`skills/code-review-and-analysis/`](./skills/code-review-and-analysis/SKILL.md) 是跨项目审查与分析 Skill 的权威源，与仓库自用的 `.agents/skills/` 和下游项目的 `.agent/` 分开维护。
 
 - [SKILL.md](./skills/code-review-and-analysis/SKILL.md) 根据意图选择工作模式，共用取证、反向证伪、风险评估及收敛规则。
-- [主动审查](./skills/code-review-and-analysis/references/code-review.md) 按问题决定深度。“快速看下本地变动，准备提交”只看范围、主要差异与明显异常，发现需深查的疑点先报，不授权提交。“审查暂存区是否有回归”则按目标快照和实际风险核查。“仔细复核，简单说”要求深入检查、精简回答。
+- 快速查看或快速审查目录、代码及变更，按根协议的纯概览入口处理，免读审查 Skill。“快速看下本地变动，准备提交”不授权提交。“快速确认超时会不会误删新请求”需按风险核实，走[主动审查](./skills/code-review-and-analysis/references/code-review.md)等对应专项。“仔细复核，简单说”要求深入检查、精简回答。
 - [问题分析与方案](./skills/code-review-and-analysis/references/issue-analysis.md) 用于定位异常、复核已有意见、比较方案和制定计划，例如“这几条 CR 成立吗”。要求“审查并给出修改方案”时组合两份专项，仍须遵守项目授权流程。
 - [仓库与架构分析](./skills/code-review-and-analysis/references/codebase-analysis.md) 用于熟悉项目和梳理架构。例如“带我看懂订单从创建到入库”用 F，“全面审查仓库有哪些缺陷”用 F + A，“比较架构改造方案，选定后给计划”用 F + D，方向确定后接 E。仅审查暂存区仍用 A。默认在对话中回答，可按需附架构图。
 
