@@ -22,7 +22,7 @@
 
 - `[安全]` 服务端入口鉴权、公开限流/回调验签、受控错误返回与鉴权变更【暂停点】遵守 `.agent/frontend-developer.md` `[安全]` 底线，并叠加以下 Next.js 专有边界：
 - `[安全]` 仅允许公开到浏览器的配置才使用 `NEXT_PUBLIC_` 前缀（或 `next.config` 构建注入 `env`）；严禁将数据库凭证、内部密钥、服务端 Token 放入客户端公开配置，或通过 Server Component props、`initialData`、Pages Router `getServerSideProps`/`getStaticProps` 返回值序列化下发到客户端；禁止在共享 `'use cache'` 作用域内缓存未按用户、租户及权限维度隔离的私有数据。
-- `[安全]` Server Actions（`'use server'`）、App Router Route Handlers 与 Pages Router API Routes（`pages/api/**`、`src/pages/api/**` 等），以及直接读库或以服务端凭据获取非公开数据的 Server Component / `getServerSideProps` / `generateMetadata` 均视为外部可调用入口，按基线完成认证与归属/权限校验，不得仅依赖前端隐藏或单一 `middleware`/`proxy`。
+- `[安全]` Server Actions（`'use server'`）、App Router Route Handlers 与 Pages Router API Routes（`pages/api/**`、`src/pages/api/**` 等），以及直接读库或以服务端凭据获取非公开数据的 Server Component / `getServerSideProps` / `generateMetadata` 均视为外部可调用入口，按基线三类策略处理：受保护入口与非公开数据读取须在服务端独立完成身份认证及当前主体对目标资源的归属/权限校验（不得仅依赖前端隐藏或单一 `middleware`/`proxy`），公开入口按契约限流与入参校验，第三方回调按契约验证来源真实性与签名（缺失时上报）。
 
 ## 验证衔接
 

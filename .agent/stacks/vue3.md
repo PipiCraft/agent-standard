@@ -7,7 +7,7 @@
 - `[默认偏好]` 新组件沿用项目既有写法；3.2+ 且无统一模式时默认 `<script setup>`（TS 加 `lang="ts"`）；SFC 块顺序沿用项目现状，无约定时采用 `script → template → style`，`<script setup>` 按导入、类型、组件宏、状态、派生、方法、副作用及 `defineExpose` 组织（默认排序让位于初始化依赖及异步 `defineExpose` 时序）。
 - `[正确性]` 改既有组件保留原公开契约、初始化依赖与副作用执行顺序（迁移 API 风格须按项目协议获批）。
 - `[正确性]` 无既有可用 `<Suspense>` 边界时，`<script setup>` 顶层不直接使用 `await`（不为用 `await` 擅自引入实验特性 `<Suspense>`；Nuxt 等内置 `<Suspense>` 的框架按对应框架增量执行）。
-- `[正确性]` 按项目 Vue 版本与编译链用宏（低于门槛用兼容写法，不为新语法升级依赖）：
+- `[正确性]` 按项目 Vue 版本与编译链用宏（以下版本门槛指稳定默认能力，存量已显式开启实验编译开关的以项目实测构建链为准；低于门槛用兼容写法，不为新语法升级依赖）：
   - 组件默认 `v-model` 契约为 `modelValue` / `update:modelValue`，具名模型 `v-model:<arg>` 对应 `<arg>` / `update:<arg>`；`defineModel` 需 3.4+ 且同时适用默认与具名模型（父级未提供绑定或值时子级使用本地默认值，不会自动回写同步父级，共享初值应由父级或契约统一提供），既有组件沿用原契约；
   - `defineOptions` 需 3.3+；`defineEmits` 命名元组需 3.3+（旧版用调用签名），自定义事件须声明防对应监听器意外透传；
   - `defineProps` 响应式解构需 3.5+ 且可被配置关闭，需持续追踪变化时向 `watch` 传 getter 或 ref、向 composable 按参数契约传 getter/ref（仅需当前值直接传值）；3.5 前或配置关闭响应式解构时用 `props.xxx` 或 `toRefs(props)`；

@@ -6,7 +6,7 @@
 
 - `[正确性]` 严格遵守项目声明的目标 JDK 版本（如 JDK 8 / 11 / 17 / 21 / 25），严禁使用高于目标版本的语言特性或标准库 API（如在 JDK 8 中使用 `var`、`record`、文本块、模式匹配或 `List.of`）；Spring Boot 2（`javax.*`）与 Spring Boot 3+（`jakarta.*`）严格沿用项目既有 Java EE/Jakarta EE 命名空间（不误改 Java SE 的 `javax.sql` 等包）；Jackson 2 为 `com.fasterxml.jackson.*`、Jackson 3 主要迁至 `tools.jackson.*`（`jackson-annotations` 除外），按实际依赖与既有兼容桥接选用，同一链路不混用。
 - `[默认偏好]` 在目标 JDK、框架及不破坏可变性、空值与映射契约的前提下，按需采用集合工厂、`record`、文本块或 `switch` 表达式等简洁现代写法；简单遍历不强行改写为复杂 Stream 链。
-- `[默认偏好]` 代码格式与命名优先遵循目标文件生效配置（如格式化/Lint/`.editorconfig`），未覆盖处沿用同类源码稳定风格；均无约定时采用 4 空格缩进，类/接口/枚举用 `PascalCase`，方法与变量用 `camelCase`，常量用 `UPPER_SNAKE_CASE`，避免通配导入（`import ...*`），按逻辑分段空行。
+- `[默认偏好]` 格式与命名遵循生效配置与同类源码；均无约定时 4 空格缩进、类/接口/枚举 `PascalCase`、方法/变量 `camelCase`、常量 `UPPER_SNAKE_CASE`，避免通配导入（`import ...*`）。
 - `[正确性]` 不因命名或格式统一擅自改动接口字段、外部契约与既有公开名称。
 - `[正确性]` 金额、费率与高精度小数运算使用 `BigDecimal`（或整数最小单位），优先以十进制字符串或整数最小单位构造，禁止以 `double`/`float` 直接构造，慎用 `BigDecimal.valueOf(double)`（无法修复上游浮点运算已产生的精度损失）；数值相等比较使用 `compareTo() == 0` 而非受 scale 影响的 `equals`，除法显式指定精度与 `RoundingMode`。
 - `[正确性]` 防范 `NullPointerException`：避免对可能为 `null` 的包装类型直接拆箱（`Integer`/`Boolean` 等）；普通对象/字符串比较将常量置于左侧或使用 `Objects.equals`，数组内容比较使用 `Arrays.equals`（嵌套数组用 `Arrays.deepEquals`）。
